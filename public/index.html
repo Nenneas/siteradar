@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SiteRadar — Website-Check &amp; Kundenfinder für lokale Betriebe</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" href="/favicon.ico" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -11,18 +13,8 @@
     <div class="nav-inner">
       <div class="nav-left">
         <a href="/" class="brand" aria-label="SiteRadar Home">
-          <span class="logo-mark" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-              <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.6" opacity="0.35"/>
-              <circle cx="12" cy="12" r="5.5" stroke="currentColor" stroke-width="1.6" opacity="0.65"/>
-              <path d="M12 12L18.5 5.5" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"/>
-              <circle cx="12" cy="12" r="2.2" fill="#38bdf8"/>
-            </svg>
-          </span>
-          <span class="brand-text">
-            <strong>SiteRadar</strong>
-            <small data-i18n="subtitle">Website-Check &amp; Kundenfinder für lokale Betriebe</small>
-          </span>
+          <img src="/logo-wordmark.svg" alt="SiteRadar" class="brand-wordmark" />
+          <small class="brand-sub" data-i18n="subtitle">Website-Check &amp; Kundenfinder</small>
         </a>
 
         <nav class="mode-switcher" aria-label="Hauptnavigation">
@@ -104,57 +96,87 @@
         </form>
       </section>
 
-      <!-- SiteRadar Agent Chat -->
-      <section id="agentPanel" class="panel agent-panel hidden" aria-live="polite">
-        <div class="agent-head">
-          <div class="agent-identity">
-            <span class="agent-avatar" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" opacity="0.4"/><path d="M12 12L18 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>
-            </span>
-            <div>
-              <strong data-i18n="agentTitle">SiteRadar Agent</strong>
-              <span id="agentStatusText" class="agent-status" data-i18n="agentIdle">Bereit</span>
-            </div>
-          </div>
-          <div class="agent-head-actions">
-            <span id="agentModeBadge" class="badge hidden"></span>
-            <button id="agentToggleBtn" class="btn-ghost btn-sm" type="button" aria-expanded="true" data-i18n="agentCollapse">Einklappen</button>
-          </div>
-        </div>
-        <div id="agentBody" class="agent-body">
-          <div id="agentMessages" class="agent-messages"></div>
-          <div id="agentTyping" class="agent-typing hidden">
-            <span class="agent-avatar small" aria-hidden="true">●</span>
-            <span class="typing-dots"><i></i><i></i><i></i></span>
-            <span id="agentTypingText" data-i18n="agentWorking">Agent arbeitet…</span>
-          </div>
-          <div id="agentActions" class="agent-actions hidden"></div>
-          <form id="agentChatForm" class="agent-input-row">
-            <input id="agentChatInput" type="text" autocomplete="off" data-i18n-placeholder="agentInputPh" placeholder="Frag den Agenten, z. B. „Was ist der wichtigste Fix zuerst?“" />
-            <button id="agentSendBtn" type="submit" class="btn-primary-sm" data-i18n="agentSend">Senden</button>
-          </form>
-        </div>
-      </section>
-      <button id="agentReopenBtn" class="agent-reopen hidden" type="button" data-i18n="agentOpen">SiteRadar Agent öffnen</button>
-
-      <section id="stepsCard" class="panel hidden">
-        <div class="panel-head">
-          <h2 data-i18n="liveProgress">Live-Fortschritt</h2>
-          <span id="runStatusBadge" class="badge badge-info">Läuft...</span>
-        </div>
-        <ol id="stepFeed" class="step-list"></ol>
-      </section>
-
       <div id="errorBanner" class="alert-error hidden"></div>
 
-            <div id="resultsArea" class="view-stack hidden">
-        <section class="panel website-summary-card" id="websiteSummaryCard">
-          <div class="website-summary-head">
-            <h2 data-i18n="websiteSummaryTitle">Website-Zusammenfassung</h2>
-            <span id="auditModeBadge" class="badge badge-info hidden"></span>
-          </div>
-          <p id="websiteSummaryText" class="website-summary-text"></p>
-        </section>
+      <!-- Desktop Split-Workspace: Left = Live Agent & Tool Calls, Right = Live Audit Workspace -->
+      <div id="auditWorkspace" class="audit-workspace">
+        <div class="workspace-agent-col">
+          <!-- SiteRadar Agent Chat -->
+          <section id="agentPanel" class="panel agent-panel hidden" aria-live="polite">
+            <div class="agent-head">
+              <div class="agent-identity">
+                <span class="agent-avatar" aria-hidden="true">
+                  <img src="/logo-mark.svg" alt="" width="20" height="20" />
+                </span>
+                <div>
+                  <strong data-i18n="agentTitle">SiteRadar Agent</strong>
+                  <span id="agentStatusText" class="agent-status" data-i18n="agentIdle">Bereit</span>
+                </div>
+              </div>
+              <div class="agent-head-actions">
+                <span id="agentModeBadge" class="badge hidden"></span>
+                <button id="agentToggleBtn" class="btn-ghost btn-sm" type="button" aria-expanded="true" data-i18n="agentCollapse">Einklappen</button>
+              </div>
+            </div>
+            <div id="agentBody" class="agent-body">
+              <div id="agentToolCalls" class="tool-call-list hidden" aria-label="Agent Tool Calls"></div>
+              <div id="agentMessages" class="agent-messages"></div>
+              <div id="agentTyping" class="agent-typing hidden">
+                <span class="agent-avatar small" aria-hidden="true">●</span>
+                <span class="typing-dots"><i></i><i></i><i></i></span>
+                <span id="agentTypingText" data-i18n="agentWorking">Agent arbeitet…</span>
+              </div>
+              <div id="agentActions" class="agent-actions hidden"></div>
+              <form id="agentChatForm" class="agent-input-row">
+                <input id="agentChatInput" type="text" autocomplete="off" data-i18n-placeholder="agentInputPh" placeholder="Frag den Agenten, z. B. „Was ist der wichtigste Fix zuerst?“" />
+                <button id="agentSendBtn" type="submit" class="btn-primary-sm" data-i18n="agentSend">Senden</button>
+              </form>
+            </div>
+          </section>
+          <button id="agentReopenBtn" class="agent-reopen hidden" type="button" data-i18n="agentOpen">SiteRadar Agent öffnen</button>
+
+          <section id="stepsCard" class="panel hidden compact-steps">
+            <div class="panel-head">
+              <h2 data-i18n="liveProgress">Live-Fortschritt</h2>
+              <span id="runStatusBadge" class="badge badge-info">Läuft...</span>
+            </div>
+            <ol id="stepFeed" class="step-list"></ol>
+          </section>
+        </div>
+
+        <div class="workspace-results-col">
+          <div id="resultsArea" class="view-stack hidden">
+            <!-- Agent Decision Block -->
+            <section class="panel agent-decision-card hidden" id="agentDecisionCard">
+              <div class="decision-head">
+                <div class="decision-title-row">
+                  <span class="badge badge-indigo" data-i18n="agentDecisionTag">Agent-Entscheidung</span>
+                  <span id="siteTypePill" class="badge badge-info"></span>
+                  <span id="riskLevelBadge" class="badge"></span>
+                </div>
+                <span id="industryHintText" class="tiny-muted"></span>
+              </div>
+              <p id="agentDecisionText" class="decision-text"></p>
+            </section>
+
+            <!-- Summary + Contact Card -->
+            <div class="summary-contact-grid">
+              <section class="panel website-summary-card" id="websiteSummaryCard">
+                <div class="website-summary-head">
+                  <h2 data-i18n="websiteSummaryTitle">Website-Zusammenfassung</h2>
+                  <span id="auditModeBadge" class="badge badge-info hidden"></span>
+                </div>
+                <p id="websiteSummaryText" class="website-summary-text"></p>
+              </section>
+
+              <section class="panel contact-card" id="contactInfoCard">
+                <div class="website-summary-head">
+                  <h2 data-i18n="contactCardTitle">Ansprechpartner &amp; Kontakt</h2>
+                  <span id="contactCountBadge" class="badge hidden"></span>
+                </div>
+                <div id="contactInfoBody" class="contact-card-body"></div>
+              </section>
+            </div>
         <section class="panel kpi-hero">
           <div class="score-column">
             <div id="scoreRing" class="score-ring">
@@ -187,6 +209,53 @@
 
             <p id="execSummary" class="exec-summary"></p>
             <div id="categoryBars" class="cat-grid"></div>
+          </div>
+        </section>
+
+        <!-- Transparent Score Breakdown + Dynamic Criteria + Interactive Fix Simulator -->
+        <section class="panel breakdown-panel hidden" id="scoreBreakdownCard">
+          <div class="panel-head">
+            <div>
+              <h2 data-i18n="breakdownTitle">Score-Aufschlüsselung &amp; dynamische Kriterien</h2>
+              <p class="muted" data-i18n="breakdownSub">Gewichtungen passen sich automatisch an den Website-Typ an (Summe immer 100 %).</p>
+            </div>
+            <button id="simulateFixBtn" class="btn-primary-sm" type="button" data-i18n="simulateFixBtn">Fix anwenden &amp; Score simulieren</button>
+          </div>
+
+          <div id="simResultBox" class="sim-box hidden">
+            <div class="sim-head">
+              <div>
+                <span class="badge badge-green" data-i18n="simBadge">Vorher / Nachher Simulation</span>
+                <strong id="simScoreJump" class="sim-jump"></strong>
+              </div>
+              <button id="copySimFixBtn" class="btn-secondary" type="button" data-i18n="copyFixBtn">Fix-Code kopieren</button>
+            </div>
+            <div class="sim-bars">
+              <div class="bar-track"><div id="simBarBefore" class="bar-fill bar-mid"></div></div>
+              <div class="bar-track"><div id="simBarAfter" class="bar-fill bar-good"></div></div>
+            </div>
+            <p id="simExplanation" class="muted" style="margin:6px 0 8px;"></p>
+            <pre class="mono-box sim-code"><code id="simFixCode"></code></pre>
+          </div>
+
+          <div class="table-wrap" style="margin-top:10px;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="bdColCat">Kategorie</th>
+                  <th data-i18n="bdColWeight">Gewicht</th>
+                  <th data-i18n="bdColRaw">Rohpunkte</th>
+                  <th data-i18n="bdColContrib">Beitrag</th>
+                  <th data-i18n="bdColStatus">Status</th>
+                </tr>
+              </thead>
+              <tbody id="scoreBreakdownBody"></tbody>
+            </table>
+          </div>
+
+          <div id="dynamicCriteriaWrap" class="dynamic-criteria-wrap hidden">
+            <h3 class="dynamic-criteria-head" data-i18n="dynamicCriteriaTitle">Dynamisch abgeleitete Website-Kriterien</h3>
+            <div id="dynamicCriteriaList" class="dynamic-criteria-grid"></div>
           </div>
         </section>
 
@@ -301,6 +370,8 @@
             </table>
           </div>
         </section>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -508,6 +579,13 @@
               <span class="switch-slider"></span>
             </label>
           </div>
+          <div class="settings-row">
+            <div>
+              <strong data-i18n="quickSetupLbl">Quick-Setup Assistent</strong>
+              <p class="muted" data-i18n="quickSetupSub">Rolle, Standard-Region, Absender und Funktions-Check in 30 Sekunden neu einrichten.</p>
+            </div>
+            <button id="openQuickSetupBtn" class="btn-secondary" type="button" data-i18n="openQuickSetupBtn">Quick-Setup starten</button>
+          </div>
         </div>
         <p id="settingsSavedNote" class="tiny-muted" data-i18n="settingsSaved">Änderungen werden automatisch gespeichert.</p>
       </section>
@@ -574,6 +652,110 @@
       </div>
 
       <pre id="debugLogsPre" class="mono-box logs-scroll">Lade...</pre>
+    </div>
+  </div>
+
+
+  <!-- 3-Step Non-Technical Quick-Setup Wizard -->
+  <div id="quickSetupModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="qsModalTitle">
+    <div class="modal-backdrop" id="qsBackdrop"></div>
+    <div class="modal-box qs-modal-box">
+      <div class="panel-head" style="margin-bottom:10px;">
+        <div class="qs-title-wrap">
+          <img src="/logo-mark.svg" alt="" width="24" height="24" />
+          <div>
+            <h2 id="qsModalTitle" style="margin:0;" data-i18n="qsTitle">Willkommen bei SiteRadar</h2>
+            <p class="muted" style="margin:2px 0 0;" data-i18n="qsSubtitle">Kurze Einrichtung in 3 Schritten — jederzeit überspringbar.</p>
+          </div>
+        </div>
+        <button id="qsSkipBtn" class="btn-ghost" type="button" data-i18n="qsSkip">Überspringen</button>
+      </div>
+
+      <div class="qs-steps-bar" aria-label="Setup-Fortschritt">
+        <span class="qs-dot active" data-qs-step="1">1. <span data-i18n="qsStep1Lbl">Fokus</span></span>
+        <span class="qs-dot" data-qs-step="2">2. <span data-i18n="qsStep2Lbl">Region &amp; Absender</span></span>
+        <span class="qs-dot" data-qs-step="3">3. <span data-i18n="qsStep3Lbl">Funktions-Check</span></span>
+      </div>
+
+      <!-- Step 1 -->
+      <div id="qsPane1" class="qs-pane">
+        <p class="qs-q" data-i18n="qsRoleQ">Wofür nutzt du SiteRadar hauptsächlich?</p>
+        <div class="qs-role-grid" id="qsRoleGrid">
+          <button type="button" class="qs-role-card active" data-role="agency">
+            <strong data-i18n="qsRoleAgency">Agentur / Freelancer</strong>
+            <span class="muted" data-i18n="qsRoleAgencySub">Kunden finden &amp; verständliche Berichte versenden</span>
+          </button>
+          <button type="button" class="qs-role-card" data-role="owner">
+            <strong data-i18n="qsRoleOwner">Eigene Website prüfen</strong>
+            <span class="muted" data-i18n="qsRoleOwnerSub">Einfache Inhaber-Sicht ohne IT-Fachchinesisch</span>
+          </button>
+          <button type="button" class="qs-role-card" data-role="tech">
+            <strong data-i18n="qsRoleTech">Technik / IT-Check</strong>
+            <span class="muted" data-i18n="qsRoleTechSub">Fokus auf Code-Fixes, SEO &amp; Sicherheits-Hinweise</span>
+          </button>
+        </div>
+
+        <div class="settings-row" style="margin-top:14px;">
+          <div>
+            <strong data-i18n="langSettingLbl">Sprache</strong>
+            <p class="muted" data-i18n="qsLangSub">Gilt für Oberfläche, Agent-Chat und Berichte.</p>
+          </div>
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button id="qsLangDe" class="lang-btn active" data-lang="de" type="button">DE</button>
+            <button id="qsLangEn" class="lang-btn" data-lang="en" type="button">EN</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2 -->
+      <div id="qsPane2" class="qs-pane hidden">
+        <div class="input-group" style="margin-bottom:12px;">
+          <label for="qsCityInput" data-i18n="qsCityLbl">Deine Standard-Region / Ort (für den Kundenfinder)</label>
+          <input id="qsCityInput" type="text" data-i18n-placeholder="qsCityPh" placeholder="z. B. Wien, Linz oder 4150 Rohrbach" />
+        </div>
+
+        <div style="margin-bottom:12px;">
+          <label class="tiny-label" style="display:block;margin-bottom:6px;" data-i18n="qsBranchesLbl">Typische Zielbranchen (optional)</label>
+          <div id="qsBranchChips" class="chip-row"></div>
+        </div>
+
+        <div class="manual-grid" style="margin-top:10px;">
+          <div class="input-group">
+            <label for="qsPartnerName" data-i18n="qsSenderNameLbl">Absender-Name / Studio (optional)</label>
+            <input id="qsPartnerName" type="text" data-i18n-placeholder="qsSenderNamePh" placeholder="z. B. Northforest Studio" />
+          </div>
+          <div class="input-group">
+            <label for="qsPartnerEmail" data-i18n="qsSenderEmailLbl">E-Mail oder Website (optional)</label>
+            <input id="qsPartnerEmail" type="text" data-i18n-placeholder="qsSenderEmailPh" placeholder="z. B. hallo@studio.at" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3 -->
+      <div id="qsPane3" class="qs-pane hidden">
+        <p class="qs-q" data-i18n="qsCheckQ">Schneller Funktions-Check</p>
+        <div id="qsStatusList" class="qs-status-list"></div>
+        <p class="tiny-muted" style="margin:8px 0 12px;" data-i18n="qsStatusHint">Läuft auch ohne Zusatz-Keys sofort — für volle Live-Daten Keys in den Einstellungen hinterlegen.</p>
+
+        <div class="settings-row">
+          <div>
+            <strong data-i18n="demoModeLbl">Demo-Modus</strong>
+            <p class="muted" data-i18n="qsDemoSub">Schneller, stabiler Ablauf für Live-Präsentationen.</p>
+          </div>
+          <label class="switch">
+            <input id="qsDemoToggle" type="checkbox" />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="qs-footer">
+        <button id="qsBackBtn" class="btn-secondary hidden" type="button" data-i18n="qsBack">Zurück</button>
+        <div class="qs-footer-right">
+          <button id="qsNextBtn" class="btn-primary-sm" type="button" data-i18n="qsNext">Weiter</button>
+          <button id="qsFinishBtn" class="btn-primary-sm hidden" type="button" data-i18n="qsFinish">Fertig &amp; loslegen</button>
+        </div>
+      </div>
     </div>
   </div>
 

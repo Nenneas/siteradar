@@ -235,3 +235,10 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
 .msg.agent.error { border-color: rgba(239, 68, 68, 0.4); }
 .msg .meta { display: block; margin-top: 3px; font-size: 10px; color: var(--muted); }
 .chat-form { margin-top: 8px; }
+
+.decision-card { border-left: 3px solid #38bdf8; }
+.decision-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.contact-list { display: flex; flex-direction: column; gap: 5px; font-size: 12px; margin-top: 6px; }
+.contact-item { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(148, 163, 184, 0.14); }
+.contact-item a { color: #38bdf8; text-decoration: none; word-break: break-all; }
+.contact-item a:hover { text-decoration: underline; }

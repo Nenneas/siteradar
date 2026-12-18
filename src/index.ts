@@ -188,17 +188,10 @@ async function executeAuditPipeline(
     lang,
   });
 
-  const pushStep = (step: string, status: AgentStepEvent["status"], message: string, durationMs?: number) => {
-    const ev: AgentStepEvent = {
-      step,
-      status,
-      message,
-      timestamp: new Date().toISOString(),
-      ...(durationMs !== undefined ? { durationMs } : {}),
-    };
+  const pushStep = (step: string, status: AgentStepEvent["status"], message: string, durationMs?: number, detail?: string) => {
+    const ev: AgentStepEvent = { step, status, message, timestamp: new Date().toISOString(), ...(durationMs !== undefined ? { durationMs } : {}), ...(detail ? { detail } : {}) };
     steps.push(ev);
     emitStep?.(ev);
-    logger.info("audit", `[${step}] ${message}${durationMs !== undefined ? ` (${durationMs} ms)` : ""}`);
   };
 
   const narrate = (phase: AgentNarrationEvent["phase"], status: AgentNarrationEvent["status"], message: string) => {
@@ -500,6 +493,32 @@ async function executeAuditPipeline(
     isDe ? "Bewerte Recht & Vertrauen, Google Maps, Sichtbarkeit & Mobilfreundlichkeit..." : "Scoring Legal & Trust, Google Maps Match, Google/AI visibility, and Mobile usability..."
   );
   const audit = runAudit(crawl, maps, lang);
+  if (audit.siteProfile) {
+    const sp = audit.siteProfile;
+    const riskLabel = isDe
+      ? sp.riskLevel === "high" ? "hoch" : sp.riskLevel === "medium" ? "mittel" : "niedrig"
+      : sp.riskLevel;
+    const mapsBreakdown = audit.scoreBreakdown?.find((b) => b.key === "maps");
+    const mapsHint = mapsBreakdown && mapsBreakdown.weightPercent === 0
+      ? isDe ? " (Google Maps 0 %)" : " (Google Maps 0%)"
+      : "";
+    pushStep(
+      "classify",
+      "done",
+      isDe
+        ? `Website-Typ erkannt: ${sp.siteTypeLabel} (Risiko: ${riskLabel})${mapsHint}`
+        : `Site type detected: ${sp.siteTypeLabel} (Risk: ${riskLabel})${mapsHint}`,
+      Math.max(5, Date.now() - auditT0),
+      sp.agentDecision
+    );
+    narrate(
+      "classify",
+      "done",
+      isDe
+        ? `Website-Typ erkannt: ${sp.siteTypeLabel} (Risiko: ${riskLabel}) — passe Bewertungskriterien an${mapsHint}.`
+        : `Site type detected: ${sp.siteTypeLabel} (Risk: ${riskLabel}) — adapting scoring criteria${mapsHint}.`
+    );
+  }
   narrate(
     "cve",
     "running",
@@ -507,7 +526,22 @@ async function executeAuditPipeline(
       ? "Prüfe erkannte Bibliotheken passiv gegen OSV.dev auf bekannte CVEs…"
       : "Passively checking detected libraries against OSV.dev for known CVEs…"
   );
+  const cveT0 = Date.now();
   audit.securityAdvisories = await runPassiveCveCheck(crawl.pages[0], lang);
+  const cveMs = Date.now() - cveT0;
+  pushStep(
+    "cve",
+    audit.securityAdvisories.length ? "warn" : "done",
+    audit.securityAdvisories.length
+      ? isDe
+        ? `OSV.dev CVE-Check: ${audit.securityAdvisories.length} Sicherheits-/Update-Hinweis(e)`
+        : `OSV.dev CVE Check: ${audit.securityAdvisories.length} security/update advisory(ies)`
+      : isDe
+        ? "OSV.dev CVE-Check: 0 bekannte CVEs gefunden"
+        : "OSV.dev CVE Check: 0 known CVEs found",
+    cveMs,
+    audit.securityAdvisories.map((a) => `${a.component} ${a.version || ""}: ${a.cveIds.join(", ")}`).join(" | ") || undefined
+  );
   narrate(
     "cve",
     audit.securityAdvisories.length ? "warn" : "done",

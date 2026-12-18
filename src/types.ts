@@ -130,6 +130,8 @@ export interface AuditIssue {
   ownerTitle: string;
   ownerExplanation: string;
   evidence?: string;
+  /** Estimated overall score points lost due to this issue (e.g. 12 => "-12 Pkt."). */
+  pointDeduction?: number;
 }
 
 export interface CategoryScore {
@@ -165,6 +167,50 @@ export interface SecurityAdvisory {
   recommendation: string;
 }
 
+export type SiteType =
+  | "local_business"
+  | "ecommerce_high_traffic"
+  | "corporate_saas"
+  | "personal_portfolio";
+
+export interface SiteProfile {
+  siteType: SiteType;
+  siteTypeLabel: string;
+  industryHint: string;
+  riskLevel: "low" | "medium" | "high";
+  riskReason: string;
+  agentDecision: string;
+}
+
+export interface ScoreBreakdownItem {
+  key: string;
+  label: string;
+  weightPercent: number;
+  rawScore: number;
+  weightedContribution: number;
+  status: "active" | "dynamic" | "not_applicable";
+  reason: string;
+}
+
+export interface DynamicCriterion {
+  id: string;
+  title: string;
+  status: "pass" | "warn" | "fail";
+  impact: "high" | "medium" | "low";
+  pointsDelta: number;
+  detail: string;
+}
+
+export interface ContactInfo {
+  companyOrOwner?: string;
+  emails: Array<{ value: string; source: string }>;
+  phones: Array<{ value: string; source: string }>;
+  address?: string;
+  contactPageUrl?: string;
+  impressumUrl?: string;
+  socials: Array<{ platform: string; url: string }>;
+}
+
 export interface AuditResult {
   overallScore: number;
   grade: "A" | "B" | "C" | "D" | "F";
@@ -174,6 +220,10 @@ export interface AuditResult {
   securityAdvisories: SecurityAdvisory[];
   dachDisclaimer: string;
   extractedNap: ExtractedNap;
+  siteProfile?: SiteProfile;
+  scoreBreakdown?: ScoreBreakdownItem[];
+  dynamicCriteria?: DynamicCriterion[];
+  contacts?: ContactInfo;
 }
 
 export interface FixBundle {
@@ -213,6 +263,7 @@ export interface AgentStepEvent {
   message: string;
   timestamp: string;
   durationMs?: number;
+  detail?: string;
 }
 
 export type AgentActionId =
@@ -224,7 +275,8 @@ export type AgentActionId =
   | "maps_explain"
   | "find_similar"
   | "priority"
-  | "owner_email";
+  | "owner_email"
+  | "simulate_fix";
 
 export interface AgentAction {
   id: AgentActionId;
@@ -236,7 +288,7 @@ export interface AgentAction {
 }
 
 export interface AgentNarrationEvent {
-  phase: "crawl" | "resolve" | "research" | "maps" | "cve" | "score" | "fix" | "done" | "error";
+  phase: "crawl" | "resolve" | "research" | "maps" | "cve" | "classify" | "score" | "fix" | "done" | "error";
   status: "running" | "done" | "warn";
   message: string;
   timestamp: string;

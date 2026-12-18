@@ -56,7 +56,15 @@ interface FullAuditResponse {
   url: string;
   crawl?: { rootUrl?: string; pages?: { role?: string; title?: string; metaDescription?: string }[] };
   maps?: { name?: string; status?: string };
-  audit: { overallScore: number; grade: string; categories: CategoryScore[]; issues: AuditIssue[] };
+  audit: {
+    overallScore: number;
+    grade: string;
+    categories: CategoryScore[];
+    issues: AuditIssue[];
+    siteProfile?: { siteType: string; siteTypeLabel: string; riskLevel: string; agentDecision: string };
+    scoreBreakdown?: Array<{ key: string; label: string; weightPercent: number; rawScore: number; weightedContribution: number; status: string }>;
+    contacts?: { companyOrOwner?: string; emails?: Array<{ value: string; source: string }>; phones?: Array<{ value: string; source: string }>; address?: string };
+  };
   fixes?: {
     executiveSummary?: string;
     websiteSummary?: string;
@@ -692,6 +700,65 @@ function renderResult(r: FullAuditResponse): void {
   const critical = issues.filter((i) => i.severity === "critical").length;
   $("scoreIssues").textContent = issues.length + " " + t("problems") + (critical ? " · " + critical + " " + t("criticalN") : "");
 
+  // Agent Decision
+  const sp = r.audit?.siteProfile;
+  const decCard = $("decisionCard");
+  if (sp) {
+    $("siteTypeBadge").textContent = sp.siteTypeLabel || sp.siteType;
+    const rb = $("riskBadge");
+    rb.textContent = (lang === "de" ? "Risiko: " : "Risk: ") + sp.riskLevel;
+    rb.className = "badge " + (sp.riskLevel === "high" ? "badge-red" : sp.riskLevel === "medium" ? "badge-amber" : "badge-green");
+    $("decisionText").textContent = sp.agentDecision || "";
+    show(decCard, true);
+  } else {
+    show(decCard, false);
+  }
+
+  // Contact Card
+  const ct = r.audit?.contacts;
+  const ctBody = $("contactBody");
+  $("contactLabel").textContent = lang === "de" ? "Ansprechpartner & Kontakt" : "Contact & Owner";
+  ctBody.innerHTML = "";
+  const ctRows: HTMLElement[] = [];
+  if (ct?.companyOrOwner) {
+    const d = document.createElement("div");
+    d.className = "contact-item";
+    d.textContent = ct.companyOrOwner;
+    ctRows.push(d);
+  }
+  for (const e of (ct?.emails || []).slice(0, 2)) {
+    const d = document.createElement("div");
+    d.className = "contact-item";
+    const a = document.createElement("a");
+    a.href = "mailto:" + e.value;
+    a.textContent = e.value;
+    const s = document.createElement("span");
+    s.className = "tiny-muted";
+    s.textContent = e.source;
+    d.append(a, s);
+    ctRows.push(d);
+  }
+  for (const p of (ct?.phones || []).slice(0, 2)) {
+    const d = document.createElement("div");
+    d.className = "contact-item";
+    const a = document.createElement("a");
+    a.href = "tel:" + p.value.replace(/[^+0-9]/g, "");
+    a.textContent = p.value;
+    const s = document.createElement("span");
+    s.className = "tiny-muted";
+    s.textContent = p.source;
+    d.append(a, s);
+    ctRows.push(d);
+  }
+  if (ct?.address) {
+    const d = document.createElement("div");
+    d.className = "contact-item";
+    d.textContent = ct.address;
+    ctRows.push(d);
+  }
+  ctRows.forEach((el) => ctBody.appendChild(el));
+  show($("contactCard"), ctRows.length > 0);
+
   // Summary
   const ws = websiteSummary(r);
   const agentSum = (r.agentSummary || "").trim();
@@ -714,7 +781,8 @@ function renderResult(r: FullAuditResponse): void {
     label.title = c.summary || "";
     const val = document.createElement("span");
     val.className = "bar-val";
-    val.textContent = Math.round(c.score) + "/100";
+    const bdRow = (r.audit?.scoreBreakdown || []).find((b) => b.key === c.key);
+    val.textContent = bdRow && bdRow.weightPercent === 0 ? (lang === "de" ? "0 % (n/a)" : "0% (n/a)") : Math.round(c.score) + "/100" + (bdRow ? " (" + bdRow.weightPercent + "%)" : "");
     const track = document.createElement("div");
     track.className = "bar-track";
     const fill = document.createElement("div");

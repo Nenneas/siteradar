@@ -235,6 +235,34 @@ export function buildDualReports(
     : "";
   const websiteSummaryMd = fixes.websiteSummary ? `## ${wsLabel}\n${fixes.websiteSummary}\n\n` : "";
 
+  const contacts = audit.contacts;
+  const contactTitle = isDe ? "Ansprechpartner & Kontakt" : "Contact & Owner";
+  const contactLinesHtml: string[] = [];
+  if (contacts?.companyOrOwner) contactLinesHtml.push(`<div><strong>${isDe ? "Firma / Inhaber" : "Company / Owner"}:</strong> ${esc(contacts.companyOrOwner)}</div>`);
+  if (contacts?.emails?.length) contactLinesHtml.push(`<div><strong>E-Mail:</strong> ${contacts.emails.map((e) => `<a href="mailto:${esc(e.value)}">${esc(e.value)}</a> (${esc(e.source)})`).join(", ")}</div>`);
+  if (contacts?.phones?.length) contactLinesHtml.push(`<div><strong>${isDe ? "Telefon" : "Phone"}:</strong> ${contacts.phones.map((p) => `<a href="tel:${esc(p.value)}">${esc(p.value)}</a> (${esc(p.source)})`).join(", ")}</div>`);
+  if (contacts?.address) contactLinesHtml.push(`<div><strong>${isDe ? "Adresse" : "Address"}:</strong> ${esc(contacts.address)}</div>`);
+  const contactCardHtml = contactLinesHtml.length
+    ? `<div class="section"><h2>${contactTitle}</h2><div class="summary-box" style="display:grid;gap:4px;">${contactLinesHtml.join("")}</div></div>`
+    : "";
+  const contactCardMd = contactLinesHtml.length
+    ? `## ${contactTitle}\n` +
+      [
+        contacts?.companyOrOwner ? `- ${isDe ? "Firma / Inhaber" : "Company / Owner"}: ${contacts.companyOrOwner}` : "",
+        contacts?.emails?.length ? `- E-Mail: ${contacts.emails.map((e) => `${e.value} (${e.source})`).join(", ")}` : "",
+        contacts?.phones?.length ? `- ${isDe ? "Telefon" : "Phone"}: ${contacts.phones.map((p) => `${p.value} (${p.source})`).join(", ")}` : "",
+        contacts?.address ? `- ${isDe ? "Adresse" : "Address"}: ${contacts.address}` : "",
+      ].filter(Boolean).join("\n") + "\n\n"
+    : "";
+
+  const breakdownHtml = audit.scoreBreakdown?.length
+    ? `<div class="section"><h2>${isDe ? "Score-Aufschlüsselung & Website-Typ" : "Score Breakdown & Site Profile"}</h2>` +
+      (audit.siteProfile ? `<p class="muted" style="margin-bottom:8px;"><strong>${esc(audit.siteProfile.siteTypeLabel)}</strong> (${isDe ? "Risiko" : "Risk"}: ${esc(audit.siteProfile.riskLevel)}) — ${esc(audit.siteProfile.agentDecision)}</p>` : "") +
+      `<table><thead><tr><th>${isDe ? "Kategorie" : "Category"}</th><th>${isDe ? "Gewicht" : "Weight"}</th><th>${isDe ? "Rohpunkte" : "Raw"}</th><th>${isDe ? "Beitrag" : "Contribution"}</th></tr></thead><tbody>` +
+      audit.scoreBreakdown.map((b) => `<tr><td>${esc(b.label)}</td><td>${b.weightPercent}%</td><td>${b.status === "not_applicable" ? "—" : b.rawScore + "/100"}</td><td>${b.status === "not_applicable" ? (isDe ? "nicht relevant" : "n/a") : "+" + b.weightedContribution + " Pkt."}</td></tr>`).join("") +
+      `</tbody></table></div>`
+    : "";
+
   const allPassed = audit.categories.flatMap((c) => c.passedChecks).slice(0, 8);
   const topCosting = audit.issues.slice(0, 6);
 

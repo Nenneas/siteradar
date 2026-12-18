@@ -238,6 +238,49 @@ const I18N = {
     demoModeLbl: "Demo-Modus",
     demoModeSub: "Schneller, stabiler Demo-Ablauf: direkter Crawl und gespeicherter Google-Maps-Demo-Eintrag statt externer Anbieter-Aufrufe.",
     settingsSaved: "Änderungen werden automatisch gespeichert.",
+    agentDecisionTag: "Agent-Entscheidung",
+    contactCardTitle: "Ansprechpartner & Kontakt",
+    breakdownTitle: "Score-Aufschlüsselung & dynamische Kriterien",
+    breakdownSub: "Gewichtungen passen sich automatisch an den Website-Typ an (Summe immer 100 %).",
+    simulateFixBtn: "Fix anwenden & Score simulieren",
+    simBadge: "Vorher / Nachher Simulation",
+    copyFixBtn: "Fix-Code kopieren",
+    bdColCat: "Kategorie",
+    bdColWeight: "Gewicht",
+    bdColRaw: "Rohpunkte",
+    bdColContrib: "Beitrag",
+    bdColStatus: "Status",
+    dynamicCriteriaTitle: "Dynamisch abgeleitete Website-Kriterien",
+    quickSetupLbl: "Quick-Setup Assistent",
+    quickSetupSub: "Rolle, Standard-Region, Absender und Funktions-Check in 30 Sekunden neu einrichten.",
+    openQuickSetupBtn: "Quick-Setup starten",
+    qsTitle: "Willkommen bei SiteRadar",
+    qsSubtitle: "Kurze Einrichtung in 3 Schritten — jederzeit überspringbar.",
+    qsSkip: "Überspringen",
+    qsStep1Lbl: "Fokus",
+    qsStep2Lbl: "Region & Absender",
+    qsStep3Lbl: "Funktions-Check",
+    qsRoleQ: "Wofür nutzt du SiteRadar hauptsächlich?",
+    qsRoleAgency: "Agentur / Freelancer",
+    qsRoleAgencySub: "Kunden finden & verständliche Berichte versenden",
+    qsRoleOwner: "Eigene Website prüfen",
+    qsRoleOwnerSub: "Einfache Inhaber-Sicht ohne IT-Fachchinesisch",
+    qsRoleTech: "Technik / IT-Check",
+    qsRoleTechSub: "Fokus auf Code-Fixes, SEO & Sicherheits-Hinweise",
+    qsLangSub: "Gilt für Oberfläche, Agent-Chat und Berichte.",
+    qsCityLbl: "Deine Standard-Region / Ort (für den Kundenfinder)",
+    qsCityPh: "z. B. Wien, Linz oder 4150 Rohrbach",
+    qsBranchesLbl: "Typische Zielbranchen (optional)",
+    qsSenderNameLbl: "Absender-Name / Studio (optional)",
+    qsSenderNamePh: "z. B. Northforest Studio",
+    qsSenderEmailLbl: "E-Mail oder Website (optional)",
+    qsSenderEmailPh: "z. B. hallo@studio.at",
+    qsCheckQ: "Schneller Funktions-Check",
+    qsStatusHint: "Läuft auch ohne Zusatz-Keys sofort — für volle Live-Daten Keys in den Einstellungen hinterlegen.",
+    qsDemoSub: "Schneller, stabiler Ablauf für Live-Präsentationen.",
+    qsBack: "Zurück",
+    qsNext: "Weiter",
+    qsFinish: "Fertig & loslegen",
   },
   en: {
     subtitle: "Local Website Intelligence & Fix Agent",
@@ -422,6 +465,49 @@ const I18N = {
     demoModeLbl: "Demo Mode",
     demoModeSub: "Fast, stable demo flow: direct crawl and preset Google Maps snapshot instead of external provider calls.",
     settingsSaved: "Changes are saved automatically.",
+    agentDecisionTag: "Agent Decision",
+    contactCardTitle: "Contact & Owner",
+    breakdownTitle: "Score Breakdown & Dynamic Criteria",
+    breakdownSub: "Weights adapt automatically to the detected site type (always summing to 100%).",
+    simulateFixBtn: "Simulate fix & new score",
+    simBadge: "Before / After Simulation",
+    copyFixBtn: "Copy fix code",
+    bdColCat: "Category",
+    bdColWeight: "Weight",
+    bdColRaw: "Raw Score",
+    bdColContrib: "Contribution",
+    bdColStatus: "Status",
+    dynamicCriteriaTitle: "Dynamically Derived Website Criteria",
+    quickSetupLbl: "Quick-Setup Wizard",
+    quickSetupSub: "Reconfigure role, default region, report sender, and feature check in 30 seconds.",
+    openQuickSetupBtn: "Launch Quick-Setup",
+    qsTitle: "Welcome to SiteRadar",
+    qsSubtitle: "Quick 3-step setup — skippable anytime.",
+    qsSkip: "Skip",
+    qsStep1Lbl: "Focus",
+    qsStep2Lbl: "Region & Sender",
+    qsStep3Lbl: "Feature Check",
+    qsRoleQ: "How will you mainly use SiteRadar?",
+    qsRoleAgency: "Agency / Freelancer",
+    qsRoleAgencySub: "Find clients & share clear owner reports",
+    qsRoleOwner: "Check my own website",
+    qsRoleOwnerSub: "Plain-language owner view without IT jargon",
+    qsRoleTech: "Tech / IT Check",
+    qsRoleTechSub: "Focus on code fixes, SEO & security advisories",
+    qsLangSub: "Applies to UI, Agent Chat, and reports.",
+    qsCityLbl: "Your default region / city (prefills Lead Finder)",
+    qsCityPh: "e.g. Vienna, Linz or 4150 Rohrbach",
+    qsBranchesLbl: "Typical target industries (optional)",
+    qsSenderNameLbl: "Sender name / studio (optional)",
+    qsSenderNamePh: "e.g. Northforest Studio",
+    qsSenderEmailLbl: "Email or website (optional)",
+    qsSenderEmailPh: "e.g. hello@studio.com",
+    qsCheckQ: "Quick Feature Check",
+    qsStatusHint: "Works immediately even without extra keys — add keys in Settings for full live data.",
+    qsDemoSub: "Fast, stable flow for live stage demos.",
+    qsBack: "Back",
+    qsNext: "Next",
+    qsFinish: "Finish & start",
   },
 };
 
@@ -668,6 +754,9 @@ function startAudit() {
   if (manual) body.manualMaps = manual;
 
   resetAgentThread();
+  resetToolCalls();
+  if ($("auditWorkspace")) $("auditWorkspace").classList.add("split-active");
+  if ($("simResultBox")) $("simResultBox").classList.add("hidden");
   showAgentPanel();
   setAgentStatus("running");
   setAgentTyping(true, t("agentWorking"));
@@ -702,7 +791,7 @@ function startAudit() {
         throw new Error(msg || `HTTP ${res.status}`);
       }
       await readSseStream(res, {
-        step: (step) => appendStep($("stepFeed"), step),
+        step: (step) => { appendStep($("stepFeed"), step); upsertToolCallCard(step); },
         narration: (n) => {
           pushAgentMessage({ role: "agent", kind: "narration", status: n.status, text: n.message, timestamp: n.timestamp });
         },
@@ -783,6 +872,7 @@ function renderIssues() {
             <span class="sev-tag">${esc(iss.severity)}</span>
           <span class="issue-title">${esc(title)}</span>
           ${isFocus ? `<span class="focus-tag">${esc(t("focusBadge"))}</span>` : ""}
+          ${iss.pointDeduction ? `<span class="point-deduction-pill">-${iss.pointDeduction} ${currentLang === "de" ? "Pkt." : "pts"}</span>` : ""}
         </div>
           <p class="issue-exp">${esc(exp)}</p>
           ${showTech ? `<p class="issue-impact"><strong>Impact:</strong> ${esc(iss.impact)}</p>` : ""}
@@ -855,6 +945,12 @@ function renderResult(data) {
     )
     .join("");
 
+  if ($("auditWorkspace")) $("auditWorkspace").classList.add("split-active");
+  if (Array.isArray(data.steps) && data.steps.length && $("agentToolCalls") && !$("agentToolCalls").children.length) {
+    data.steps.forEach((st) => upsertToolCallCard(st));
+  }
+  renderAgentDecisionAndBreakdown(data);
+  renderContactCard(data);
   renderIssues();
   $("dachDisclaimer").textContent = audit.dachDisclaimer;
   renderActivePatch();
@@ -1427,6 +1523,10 @@ function handleAgentAction(action) {
       pushAgentMessage({ role: "agent", kind: "reply", text: t("agentPdfOpened") });
       void printOwnerReport();
       return;
+    case "simulate_fix":
+      runFixSimulation();
+      if ($("scoreBreakdownCard")) $("scoreBreakdownCard").scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
     case "tech_fixes":
       switchAuditSubTab("fixes");
       $("subtab-fixes").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1746,4 +1846,445 @@ function focusMatchesIssue(issue, f) {
   return false;
 }
 
+
+// =====================================================================
+// Tool-Call Cards, Agent Decision, Contact Card, Breakdown & Simulator
+// =====================================================================
+const toolCallMap = new Map();
+
+function resetToolCalls() {
+  toolCallMap.clear();
+  const box = $("agentToolCalls");
+  if (box) {
+    box.innerHTML = "";
+    box.classList.add("hidden");
+  }
+}
+
+function toolLabelForStep(stepName) {
+  const de = currentLang === "de";
+  const map = {
+    resolve: de ? "URL / Firmen-Auflösung" : "URL / Business Resolve",
+    crawl: de ? "Website-Crawl" : "Website Crawl",
+    maps: de ? "Google Maps NAP" : "Google Maps NAP",
+    classify: de ? "Website-Kontext & Typ" : "Site Context & Type",
+    cve: "OSV.dev CVE-Check",
+    audit: de ? "Adaptives Scoring" : "Adaptive Scoring",
+    fix: de ? "Grok Analyse & Fixes" : "Grok Analysis & Fixes",
+    complete: de ? "Bericht bereit" : "Report Ready",
+  };
+  return map[stepName] || stepName;
+}
+
+function upsertToolCallCard(step) {
+  const box = $("agentToolCalls");
+  if (!box || !step || !step.step || step.step === "complete") return;
+  box.classList.remove("hidden");
+  let el = toolCallMap.get(step.step);
+  if (!el) {
+    el = document.createElement("details");
+    el.className = "tool-card";
+    box.appendChild(el);
+    toolCallMap.set(step.step, el);
+  }
+  const iconHtml =
+    step.status === "running"
+      ? '<span class="tool-icon-spin" aria-hidden="true"></span>'
+      : step.status === "warn"
+        ? '<span class="tool-icon-warn" aria-hidden="true">⚠</span>'
+        : '<span class="tool-icon-done" aria-hidden="true">✓</span>';
+  const durText =
+    typeof step.durationMs === "number"
+      ? step.durationMs >= 1000
+        ? (step.durationMs / 1000).toFixed(1) + "s"
+        : step.durationMs + "ms"
+      : step.status === "running"
+        ? (currentLang === "de" ? "läuft…" : "running…")
+        : "";
+  const detailText = step.detail ? step.message + "\n" + step.detail : step.message;
+  el.innerHTML =
+    '<summary><span class="tool-card-left">' +
+    iconHtml +
+    '<span class="tool-card-msg"><strong>' +
+    esc(toolLabelForStep(step.step)) +
+    "</strong> · " +
+    esc(step.message) +
+    '</span></span><span class="tool-card-dur">' +
+    esc(durText) +
+    '</span></summary><div class="tool-card-detail">' +
+    esc(detailText) +
+    "</div>";
+}
+
+function renderAgentDecisionAndBreakdown(data) {
+  const audit = data.audit || {};
+  const sp = audit.siteProfile;
+  const decCard = $("agentDecisionCard");
+  if (decCard) {
+    if (sp) {
+      decCard.classList.remove("hidden");
+      $("siteTypePill").textContent = sp.siteTypeLabel || sp.siteType;
+      const rBadge = $("riskLevelBadge");
+      const rLabel =
+        currentLang === "de"
+          ? sp.riskLevel === "high" ? "Risiko: Hoch" : sp.riskLevel === "medium" ? "Risiko: Mittel" : "Risiko: Niedrig"
+          : "Risk: " + sp.riskLevel;
+      rBadge.textContent = rLabel;
+      rBadge.className = "badge " + (sp.riskLevel === "high" ? "badge-red" : sp.riskLevel === "medium" ? "badge-warn" : "badge-green");
+      $("industryHintText").textContent = sp.industryHint || "";
+      $("agentDecisionText").textContent = sp.agentDecision || sp.riskReason || "";
+    } else {
+      decCard.classList.add("hidden");
+    }
+  }
+
+  const bdCard = $("scoreBreakdownCard");
+  const bd = audit.scoreBreakdown || [];
+  if (bdCard) {
+    if (bd.length) {
+      bdCard.classList.remove("hidden");
+      $("scoreBreakdownBody").innerHTML = bd
+        .map((row) => {
+          const stLabel =
+            row.status === "not_applicable"
+              ? (currentLang === "de" ? "0 % nicht relevant" : "0% not applicable")
+              : row.status === "dynamic"
+                ? (currentLang === "de" ? "dynamisch erstellt" : "dynamically derived")
+                : (currentLang === "de" ? "aktiv" : "active");
+          const contribText =
+            row.status === "not_applicable"
+              ? "—"
+              : "+" + row.weightedContribution + (currentLang === "de" ? " Pkt." : " pts");
+          return (
+            "<tr>" +
+            '<td><strong>' + esc(row.label) + '</strong><div class="tiny-muted">' + esc(row.reason || "") + "</div></td>" +
+            "<td>" + row.weightPercent + "%</td>" +
+            "<td>" + (row.status === "not_applicable" ? "—" : row.rawScore + "/100") + "</td>" +
+            "<td><strong>" + esc(contribText) + "</strong></td>" +
+            '<td><span class="bd-status-pill bd-' + esc(row.status) + '">' + esc(stLabel) + "</span></td>" +
+            "</tr>"
+          );
+        })
+        .join("");
+
+      const dyn = audit.dynamicCriteria || [];
+      const dynWrap = $("dynamicCriteriaWrap");
+      if (dynWrap) {
+        dynWrap.classList.toggle("hidden", !dyn.length);
+        $("dynamicCriteriaList").innerHTML = dyn
+          .map((c) => {
+            const st = c.status === "pass" ? "✓ OK" : c.status === "warn" ? "⚠ Warn" : "✕ Fix";
+            return (
+              '<div class="dyn-card dyn-' + esc(c.status) + '">' +
+              '<div class="dyn-card-top"><strong>' + esc(c.title) + '</strong><span class="tiny-muted">' + st + "</span></div>" +
+              '<p class="dyn-card-detail">' + esc(c.detail) + "</p>" +
+              "</div>"
+            );
+          })
+          .join("");
+      }
+    } else {
+      bdCard.classList.add("hidden");
+    }
+  }
+}
+
+function renderContactCard(data) {
+  const body = $("contactInfoBody");
+  const badge = $("contactCountBadge");
+  if (!body) return;
+  const c = (data.audit && data.audit.contacts) || {};
+  const emails = c.emails || [];
+  const phones = c.phones || [];
+  const socials = c.socials || [];
+  const count = emails.length + phones.length;
+  if (badge) {
+    badge.classList.toggle("hidden", count === 0);
+    badge.textContent = count + (currentLang === "de" ? " Direktkontakte" : " direct contacts");
+  }
+
+  const rows = [];
+  if (c.companyOrOwner) {
+    rows.push(
+      '<div class="contact-row"><div class="contact-row-main"><span class="contact-row-label">' +
+        (currentLang === "de" ? "Firma / Ansprechpartner" : "Company / Owner") +
+        '</span><span class="contact-row-val"><strong>' +
+        esc(c.companyOrOwner) +
+        "</strong></span></div></div>"
+    );
+  }
+  emails.slice(0, 2).forEach((e) => {
+    rows.push(
+      '<div class="contact-row"><div class="contact-row-main"><span class="contact-row-label">E-Mail · ' +
+        esc(e.source) +
+        '</span><span class="contact-row-val"><a href="mailto:' +
+        esc(e.value) +
+        '">' +
+        esc(e.value) +
+        '</a></span></div><button type="button" class="contact-copy-btn" data-copy="' +
+        esc(e.value) +
+        '">' +
+        esc(t("copyBtn")) +
+        "</button></div>"
+    );
+  });
+  phones.slice(0, 2).forEach((p) => {
+    rows.push(
+      '<div class="contact-row"><div class="contact-row-main"><span class="contact-row-label">' +
+        (currentLang === "de" ? "Telefon" : "Phone") +
+        " · " +
+        esc(p.source) +
+        '</span><span class="contact-row-val"><a href="tel:' +
+        esc(p.value.replace(/[^+0-9]/g, "")) +
+        '">' +
+        esc(p.value) +
+        '</a></span></div><button type="button" class="contact-copy-btn" data-copy="' +
+        esc(p.value) +
+        '">' +
+        esc(t("copyBtn")) +
+        "</button></div>"
+    );
+  });
+  if (c.address) {
+    rows.push(
+      '<div class="contact-row"><div class="contact-row-main"><span class="contact-row-label">' +
+        (currentLang === "de" ? "Adresse" : "Address") +
+        '</span><span class="contact-row-val">' +
+        esc(c.address) +
+        "</span></div></div>"
+    );
+  }
+
+  const pills = [];
+  if (c.impressumUrl) pills.push('<a class="contact-link-pill" href="' + esc(c.impressumUrl) + '" target="_blank" rel="noopener">Impressum</a>');
+  if (c.contactPageUrl) pills.push('<a class="contact-link-pill" href="' + esc(c.contactPageUrl) + '" target="_blank" rel="noopener">' + (currentLang === "de" ? "Kontaktseite" : "Contact Page") + "</a>");
+  socials.slice(0, 4).forEach((s) => {
+    pills.push('<a class="contact-link-pill" href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.platform) + "</a>");
+  });
+
+  if (!rows.length && !pills.length) {
+    body.innerHTML =
+      '<p class="muted" style="margin:0;">' +
+      (currentLang === "de"
+        ? "Keine veröffentlichten Kontaktdaten auf den gecrawlten Seiten gefunden."
+        : "No published contact details found on the crawled pages.") +
+      "</p>";
+  } else {
+    body.innerHTML = rows.join("") + (pills.length ? '<div class="contact-links-row">' + pills.join("") + "</div>" : "");
+    body.querySelectorAll(".contact-copy-btn").forEach((btn) => {
+      btn.addEventListener("click", () => copyText(btn.getAttribute("data-copy") || "", btn));
+    });
+  }
+}
+
+function runFixSimulation() {
+  if (!latestResult || !latestResult.audit) return;
+  const audit = latestResult.audit;
+  const fixes = latestResult.fixes || {};
+  const before = audit.overallScore || 0;
+  const topIssues = (audit.issues || []).slice(0, 3);
+  const gain = Math.min(98 - before, topIssues.reduce((s, i) => s + (i.pointDeduction || 6), 0) || (before < 92 ? 8 : 2));
+  const after = Math.min(99, before + Math.max(0, gain));
+
+  const box = $("simResultBox");
+  if (!box) return;
+  box.classList.remove("hidden");
+  $("simScoreJump").textContent = before + " → " + after + "/100 (+" + (after - before) + (currentLang === "de" ? " Pkt.)" : " pts)");
+  $("simBarBefore").style.width = before + "%";
+  $("simBarAfter").style.width = before + "%";
+  requestAnimationFrame(() => {
+    $("simBarAfter").style.width = after + "%";
+  });
+
+  const fixedNames = topIssues.map((i) => i.ownerTitle || i.title).join(" · ");
+  $("simExplanation").textContent =
+    currentLang === "de"
+      ? "Virtuelle Anwendung der Top-Fixes" + (fixedNames ? " (" + fixedNames + ")" : "") + " hebt den Score sofort auf " + after + "/100:"
+      : "Virtually applying the top fixes" + (fixedNames ? " (" + fixedNames + ")" : "") + " lifts the score immediately to " + after + "/100:";
+  const snippet = [fixes.headSeoSnippet, fixes.localBusinessJsonLd, fixes.contactCtaHtml].filter(Boolean).join("\n\n");
+  $("simFixCode").textContent = snippet || (currentLang === "de" ? "Kein Code-Patch nötig — Seite ist bereits top." : "No code patch needed — site already scores high.");
+}
+
+// =====================================================================
+// 3-Step Non-Technical Quick-Setup Wizard
+// =====================================================================
+const SETUP_DONE_KEY = "siteradar_setup_done";
+let qsStep = 1;
+let qsRole = "agency";
+let qsSelectedBranches = [];
+
+const QS_BRANCHES = [
+  { id: "restaurant", de: "Restaurants & Cafés", en: "Restaurants & Cafés" },
+  { id: "handwerk", de: "Handwerk & Bau", en: "Trades & Crafts" },
+  { id: "service", de: "Dienstleister", en: "Local Services" },
+  { id: "medical", de: "Arzt / Praxis", en: "Medical / Practice" },
+  { id: "shop", de: "Online-Shops", en: "Online Shops" },
+  { id: "portfolio", de: "Privat / Portfolio", en: "Personal / Portfolio" },
+];
+
+function renderQsBranchChips() {
+  const wrap = $("qsBranchChips");
+  if (!wrap) return;
+  wrap.innerHTML = QS_BRANCHES.map((b) => {
+    const active = qsSelectedBranches.includes(b.id);
+    return '<button type="button" class="chip' + (active ? " active" : "") + '" data-qs-branch="' + b.id + '">' + esc(currentLang === "de" ? b.de : b.en) + "</button>";
+  }).join("");
+  wrap.querySelectorAll("[data-qs-branch]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-qs-branch");
+      if (qsSelectedBranches.includes(id)) qsSelectedBranches = qsSelectedBranches.filter((x) => x !== id);
+      else qsSelectedBranches.push(id);
+      renderQsBranchChips();
+    });
+  });
+}
+
+async function renderQsStatusCheck() {
+  const list = $("qsStatusList");
+  if (!list) return;
+  list.innerHTML = '<div class="muted">' + (currentLang === "de" ? "Prüfe aktive Funktionen…" : "Checking active features…") + "</div>";
+  try {
+    const res = await fetch("/api/settings/status");
+    const data = await res.json();
+    const s = data.services || {};
+    const rows = [
+      {
+        label: currentLang === "de" ? "KI-Analyse & Empfehlungen (Grok)" : "AI Analysis & Recommendations (Grok)",
+        on: Boolean(s.grok && s.grok.configured),
+        offText: currentLang === "de" ? "Fallback-Modus aktiv" : "Fallback mode active",
+      },
+      {
+        label: currentLang === "de" ? "Tiefen-Website-Scan (Olostep)" : "Deep Website Scan (Olostep)",
+        on: Boolean(s.olostep && s.olostep.configured),
+        offText: currentLang === "de" ? "Direkt-Scan aktiv" : "Direct scan active",
+      },
+      {
+        label: currentLang === "de" ? "Google-Maps-Abgleich (Apify)" : "Google Maps Match (Apify)",
+        on: Boolean(s.apify && s.apify.configured),
+        offText: currentLang === "de" ? "Basis-Modus aktiv" : "Basic mode active",
+      },
+    ];
+    list.innerHTML = rows
+      .map(
+        (r) =>
+          '<div class="qs-status-row"><span>' +
+          esc(r.label) +
+          '</span><span class="badge ' +
+          (r.on ? "badge-green" : "badge-info") +
+          '">' +
+          esc(r.on ? (currentLang === "de" ? "Aktiv" : "Active") : r.offText) +
+          "</span></div>"
+      )
+      .join("");
+  } catch {
+    list.innerHTML = '<div class="muted">' + (currentLang === "de" ? "Basis-Modus bereit." : "Basic mode ready.") + "</div>";
+  }
+}
+
+function showQsStep(step) {
+  qsStep = step;
+  [1, 2, 3].forEach((n) => {
+    const pane = $("qsPane" + n);
+    if (pane) pane.classList.toggle("hidden", n !== step);
+  });
+  document.querySelectorAll("[data-qs-step]").forEach((dot) => {
+    dot.classList.toggle("active", Number(dot.getAttribute("data-qs-step")) === step);
+  });
+  if ($("qsBackBtn")) $("qsBackBtn").classList.toggle("hidden", step === 1);
+  if ($("qsNextBtn")) $("qsNextBtn").classList.toggle("hidden", step === 3);
+  if ($("qsFinishBtn")) $("qsFinishBtn").classList.toggle("hidden", step !== 3);
+  if (step === 3) void renderQsStatusCheck();
+}
+
+function openQuickSetup() {
+  const modal = $("quickSetupModal");
+  if (!modal) return;
+  if ($("qsCityInput")) $("qsCityInput").value = settings.defaultCity || "";
+  if ($("qsPartnerName")) $("qsPartnerName").value = settings.partnerName || "";
+  if ($("qsPartnerEmail")) $("qsPartnerEmail").value = settings.partnerEmail || "";
+  if ($("qsDemoToggle")) $("qsDemoToggle").checked = Boolean(settings.demoMode);
+  if ($("qsLangDe")) $("qsLangDe").classList.toggle("active", currentLang === "de");
+  if ($("qsLangEn")) $("qsLangEn").classList.toggle("active", currentLang === "en");
+  renderQsBranchChips();
+  showQsStep(1);
+  modal.classList.remove("hidden");
+}
+
+function closeQuickSetup(markDone) {
+  const modal = $("quickSetupModal");
+  if (modal) modal.classList.add("hidden");
+  if (markDone) {
+    try { localStorage.setItem(SETUP_DONE_KEY, "1"); } catch {}
+  }
+}
+
+function applyQuickSetupAndFinish() {
+  // Apply role defaults to settings.focus
+  if (qsRole === "agency") settings.focus = ["impressum", "maps", "mobile"];
+  else if (qsRole === "owner") settings.focus = ["impressum", "mobile", "seo"];
+  else if (qsRole === "tech") settings.focus = ["cve", "seo", "privacy"];
+
+  const cityVal = $("qsCityInput") ? $("qsCityInput").value.trim() : "";
+  const pName = $("qsPartnerName") ? $("qsPartnerName").value.trim() : "";
+  const pEmail = $("qsPartnerEmail") ? $("qsPartnerEmail").value.trim() : "";
+  const demoOn = $("qsDemoToggle") ? $("qsDemoToggle").checked : settings.demoMode;
+
+  settings.defaultCity = cityVal;
+  settings.partnerName = pName;
+  settings.partnerEmail = pEmail;
+  settings.demoMode = demoOn;
+  settings.branches = qsSelectedBranches;
+  saveSettings();
+
+  if (cityVal && $("leadLocationInput") && !$("leadLocationInput").value.trim()) {
+    $("leadLocationInput").value = cityVal;
+  }
+  if (pName && $("partnerName")) $("partnerName").value = pName;
+  if (pEmail && $("partnerEmail")) $("partnerEmail").value = pEmail;
+  if ($("demoModeToggle")) $("demoModeToggle").checked = demoOn;
+  if ($("techDetailsToggle")) $("techDetailsToggle").checked = qsRole === "tech";
+
+  renderSettings();
+  renderFocusIndicator();
+  closeQuickSetup(true);
+}
+
+function initQuickSetup() {
+  if ($("simulateFixBtn")) $("simulateFixBtn").addEventListener("click", runFixSimulation);
+  if ($("copySimFixBtn")) $("copySimFixBtn").addEventListener("click", () => copyText($("simFixCode").textContent || "", $("copySimFixBtn")));
+  if ($("openQuickSetupBtn")) $("openQuickSetupBtn").addEventListener("click", openQuickSetup);
+  if ($("qsSkipBtn")) $("qsSkipBtn").addEventListener("click", () => closeQuickSetup(true));
+  if ($("qsBackdrop")) $("qsBackdrop").addEventListener("click", () => closeQuickSetup(true));
+  if ($("qsBackBtn")) $("qsBackBtn").addEventListener("click", () => showQsStep(Math.max(1, qsStep - 1)));
+  if ($("qsNextBtn")) $("qsNextBtn").addEventListener("click", () => showQsStep(Math.min(3, qsStep + 1)));
+  if ($("qsFinishBtn")) $("qsFinishBtn").addEventListener("click", applyQuickSetupAndFinish);
+
+  document.querySelectorAll(".qs-role-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      qsRole = card.getAttribute("data-role") || "agency";
+      document.querySelectorAll(".qs-role-card").forEach((c) => c.classList.toggle("active", c === card));
+    });
+  });
+
+  if ($("qsLangDe")) $("qsLangDe").addEventListener("click", () => { setLanguage("de"); $("qsLangDe").classList.add("active"); $("qsLangEn").classList.remove("active"); renderQsBranchChips(); });
+  if ($("qsLangEn")) $("qsLangEn").addEventListener("click", () => { setLanguage("en"); $("qsLangEn").classList.add("active"); $("qsLangDe").classList.remove("active"); renderQsBranchChips(); });
+
+  // Prefill saved settings into inputs on load
+  if (settings.defaultCity && $("leadLocationInput") && !$("leadLocationInput").value.trim()) {
+    $("leadLocationInput").value = settings.defaultCity;
+  }
+  if (settings.partnerName && $("partnerName") && !$("partnerName").value.trim()) {
+    $("partnerName").value = settings.partnerName;
+  }
+  if (settings.partnerEmail && $("partnerEmail") && !$("partnerEmail").value.trim()) {
+    $("partnerEmail").value = settings.partnerEmail;
+  }
+
+  // Open automatically ONLY on first visit (never blocks if already done/skipped)
+  let done = false;
+  try { done = localStorage.getItem(SETUP_DONE_KEY) === "1"; } catch {}
+  if (!done) openQuickSetup();
+}
+
 init();
+initQuickSetup();

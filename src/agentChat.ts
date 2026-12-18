@@ -188,7 +188,9 @@ function actionLabel(id: AgentAction["id"], c: Ctx): string {
     case "priority":
       return de ? "Was ist der wichtigste Fix zuerst?" : "What is the top fix first?";
     case "owner_email":
-      return de ? "E-Mail an den Inhaber schreiben" : "Write an email to the owner";
+      return de ? "Outreach-Mail an Kontakt" : "Draft outreach email";
+    case "simulate_fix":
+      return de ? "Fix anwenden & Score simulieren" : "Simulate fix & new score";
   }
 }
 

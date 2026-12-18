@@ -367,7 +367,8 @@ export async function generateFixes(
         url: crawl.rootUrl,
         overallScore: audit.overallScore,
         grade: audit.grade,
-        categories: audit.categories.map((c) => ({ label: c.label, score: c.score })),
+        siteProfile: audit.siteProfile ? { siteType: audit.siteProfile.siteType, industryHint: audit.siteProfile.industryHint, riskLevel: audit.siteProfile.riskLevel } : undefined,
+        categories: audit.categories.map((c) => ({ label: c.label, weight: c.weight, score: c.score })),
         mapsStatus: maps.status,
         napMismatches: audit.napDiff.filter((r) => r.status !== "match" && r.status !== "unavailable"),
         businessName: maps.name || audit.extractedNap.name || undefined,
@@ -402,8 +403,8 @@ export async function generateFixes(
               role: "system",
               content:
                 lang === "de"
-                  ? "Du bist ein praxisnaher Website-Berater für lokale Betriebe in Österreich/DACH. Antworte in klarem, verständlichem Deutsch (ohne IT-Fachchinesisch) als striktes JSON mit den Schlüsseln: executiveSummary (2–3 knackige Sätze zum Kundennutzen), websiteSummary (2–4 klare Sätze: Was ist diese Website bzw. dieser Betrieb, welche Produkte/Leistungen werden angeboten, Ort/Zielgruppe, allgemeiner erster Eindruck — nur anhand der gelieferten Inhalte) und prioritizedFixes (bis zu 5 Objekte: { rank, severity, title, businessImpact, action })."
-                  : "You are an expert DACH Local SME Web Consultant. Return strict JSON in plain business English with keys: executiveSummary (2-3 punchy sentences focusing on customer & local-search impact), websiteSummary (2-4 clear sentences: what this website/business is, which products/services it offers, location/target audience, overall first impression — based only on the provided content) and prioritizedFixes (up to 5 objects: { rank, severity, title, businessImpact, action }).",
+                  ? "Du bist ein praxisnaher Website-Berater für lokale Betriebe in Österreich/DACH. Antworte in klarem, verständlichem Deutsch (ohne IT-Fachchinesisch) als striktes JSON mit den Schlüsseln: executiveSummary (2–3 knackige Sätze zum Kundennutzen), websiteSummary (2–4 klare Sätze: Was ist diese Website bzw. dieser Betrieb, welche Produkte/Leistungen werden angeboten, Ort/Zielgruppe, allgemeiner erster Eindruck — nur anhand der gelieferten Inhalte) agentDecision (optional 1-2 Sätze, warum die Gewichtungen für diesen Website-Typ sinnvoll sind) und prioritizedFixes (bis zu 5 Objekte: { rank, severity, title, businessImpact, action })."
+                  : "You are an expert DACH Local SME Web Consultant. Return strict JSON in plain business English with keys: executiveSummary (2-3 punchy sentences focusing on customer & local-search impact), websiteSummary (2-4 clear sentences: what this website/business is, which products/services it offers, location/target audience, overall first impression — based only on the provided content) agentDecision (optional 1-2 sentences explaining why the category weights fit this site type) and prioritizedFixes (up to 5 objects: { rank, severity, title, businessImpact, action }).",
             },
             {
               role: "user",
@@ -423,8 +424,12 @@ export async function generateFixes(
           const parsed = JSON.parse(content) as {
             executiveSummary?: string;
             websiteSummary?: string;
+            agentDecision?: string;
             prioritizedFixes?: FixBundle["prioritizedFixes"];
           };
+          if (audit.siteProfile && typeof parsed.agentDecision === "string" && parsed.agentDecision.trim().length > 15) {
+            audit.siteProfile.agentDecision = parsed.agentDecision.trim();
+          }
           const websiteSummary =
             typeof parsed.websiteSummary === "string" && parsed.websiteSummary.trim()
               ? parsed.websiteSummary.trim()

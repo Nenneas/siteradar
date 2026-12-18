@@ -1,4 +1,11 @@
 import {
+  applyIssuePointDeductions,
+  classifySiteProfile,
+  computeAdaptiveBreakdown,
+  deriveDynamicCriteria,
+  extractContacts,
+} from "./siteContext";
+import {
   AppLang,
   AuditIssue,
   AuditResult,
@@ -941,12 +948,31 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing, lang: AppLang = 
 
   a11yScore = clamp(a11yScore);
 
+  // Context-aware classification, contact extraction, dynamic criteria & adaptive weights
+  const contacts = extractContacts(crawl, maps, extractedNap, lang);
+  const siteProfile = classifySiteProfile(crawl, maps, extractedNap, lang);
+  const { criteria: dynamicCriteria, score: dynamicScore } = deriveDynamicCriteria(
+    siteProfile,
+    crawl,
+    maps,
+    contacts,
+    extractedNap,
+    lang
+  );
+  const adaptive = computeAdaptiveBreakdown(
+    siteProfile,
+    { dach: dachScore, maps: mapsScore, seo: seoScore, a11y: a11yScore },
+    hasMapsData,
+    dynamicScore,
+    lang
+  );
+
   const categories: CategoryScore[] = [
     {
       key: "dach",
       label: "Legal & Trust (Impressum & Privacy)",
       technicalLabel: "DACH Legal & Trust",
-      weight: 30,
+      weight: adaptive.weights.dach,
       score: dachScore,
       summary: "Impressum, Datenschutz (GDPR), business details, and privacy hygiene.",
       passedChecks: dachPassed,
@@ -955,18 +981,23 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing, lang: AppLang = 
       key: "maps",
       label: "Google Maps Match",
       technicalLabel: "Google Maps NAP Consistency",
-      weight: 25,
-      score: mapsScore,
-      summary: hasMapsData
-        ? `Compared your website against Google Maps (${maps.status}).`
-        : "Google Maps check not loaded — neutral baseline applied.",
+      weight: adaptive.weights.maps,
+      score: adaptive.weights.maps === 0 ? 100 : mapsScore,
+      summary:
+        adaptive.weights.maps === 0
+          ? lang === "de"
+            ? "Nicht relevant für diesen Website-Typ (0 % gewichtet)."
+            : "Not applicable for this website type (weighted at 0%)."
+          : hasMapsData
+            ? `Compared your website against Google Maps (${maps.status}).`
+            : "Google Maps check not loaded — neutral baseline applied.",
       passedChecks: mapsPassed,
     },
     {
       key: "seo",
       label: "Found on Google & AI",
       technicalLabel: "Local SEO & AI-Search Readiness",
-      weight: 25,
+      weight: adaptive.weights.seo,
       score: seoScore,
       summary: "Google title, summary, AI business card, mobile call button, and social previews.",
       passedChecks: seoPassed,
@@ -975,16 +1006,14 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing, lang: AppLang = 
       key: "a11y",
       label: "Mobile & Ease of Use",
       technicalLabel: "Accessibility & Performance Hints",
-      weight: 20,
+      weight: adaptive.weights.a11y,
       score: a11yScore,
       summary: "Photo descriptions, contact form labels, clean links, and mobile speed hints.",
       passedChecks: a11yPassed,
     },
   ];
 
-  const overallScore = clamp(
-    categories.reduce((acc, c) => acc + (c.score * c.weight) / 100, 0)
-  );
+  const overallScore = adaptive.overallScore;
   const finalScore = crawl.unreachable || crawl.researchMode ? Math.min(overallScore, 35) : overallScore;
 
   // Reachability / research-only findings (site unreachable or business without website)
@@ -1055,18 +1084,23 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing, lang: AppLang = 
     }
   }
 
+  const weightedIssues = applyIssuePointDeductions(issues, adaptive.weights);
   const sevRank: Record<string, number> = { critical: 0, high: 1, medium: 2 };
-  issues.sort((a, b) => sevRank[a.severity] - sevRank[b.severity]);
+  weightedIssues.sort((a, b) => sevRank[a.severity] - sevRank[b.severity]);
 
   const rawResult: AuditResult = {
     overallScore: finalScore,
     grade: computeGrade(finalScore),
     categories,
-    issues,
+    issues: weightedIssues,
     napDiff,
     securityAdvisories: [],
     dachDisclaimer: DACH_DISCLAIMER,
     extractedNap,
+    siteProfile,
+    scoreBreakdown: adaptive.scoreBreakdown,
+    dynamicCriteria,
+    contacts,
   };
   return applyLanguage(rawResult, lang);
 }

@@ -395,7 +395,7 @@ function buildOverpassFilters(branch: string, radius: number, lat: number, lon: 
   }
 
   return {
-    query: `[out:json][timeout:14];(\n${lines.join("\n")}\n);out tags 40;`,
+    query: `[out:json][timeout:14];(${lines.join("")});out tags 40;`,
     generic,
   };
 }

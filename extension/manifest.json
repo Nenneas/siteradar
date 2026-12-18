@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "SiteRadar — Live Website Audit Agent",
+  "version": "1.0.0",
+  "description": "Prüft die aktuell geöffnete Website live mit dem SiteRadar-Agenten – Score, Probleme, Fixes und Agent-Chat direkt im Chrome Side Panel.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "sidePanel",
+    "tabs",
+    "activeTab",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "https://*.app.github.dev/*",
+    "https://*.onrender.com/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "dist/background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "SiteRadar öffnen",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

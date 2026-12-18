@@ -1,0 +1,4 @@
+node_modules/
+*.log
+.DS_Store
+# dist/ is intentionally committed so the extension loads unpacked without a build step

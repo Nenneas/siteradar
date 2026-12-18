@@ -35,3 +35,11 @@ npm start
 - `POST /api/reports/render` — Re-render Owner & Technician reports with custom partner footer & language
 - `POST /api/leads/discover` & `GET /api/leads/stream` — Local Lead Finder with search preferences
 - `GET /api/debug/logs` & `GET /api/debug/logs/download` — Sanitized debug logs JSON & downloadable `.log` file
+
+## Chrome Extension (Side Panel)
+
+1. SiteRadar-Backend starten: `npm start` (läuft auf `http://localhost:3000`).
+2. In Chrome `chrome://extensions` öffnen und oben rechts den **Entwicklermodus** aktivieren.
+3. **Entpackte Erweiterung laden** klicken und den Ordner `extension/` auswählen (z. B. `/workspaces/siteradar/extension`) — kein Build nötig, `extension/dist/` ist bereits kompiliert.
+4. Auf das SiteRadar-Icon in der Toolbar klicken → das Side Panel öffnet sich, zeigt Titel + URL des aktiven Tabs und startet mit **„Diese Seite prüfen“** den Live-Audit.
+5. Läuft das Backend woanders (Codespaces-URL `https://…app.github.dev` oder Render `https://…onrender.com`), die URL im Side Panel über das Zahnrad ⚙ als Backend-URL speichern. Entwickler: `cd extension && npm install && npm run build`.

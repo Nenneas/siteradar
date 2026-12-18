@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SiteRadar</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.6" opacity="0.35" />
+          <circle cx="12" cy="12" r="5.5" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+          <path d="M12 12L18.5 5.5" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" />
+          <circle cx="12" cy="12" r="2.2" fill="#38bdf8" />
+        </svg>
+      </span>
+      <span class="brand-text"><strong>SiteRadar</strong><small id="brandSub">Live Website Audit Agent</small></span>
+    </div>
+    <div class="topbar-actions">
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button id="langDe" class="lang-btn active" type="button">DE</button>
+        <button id="langEn" class="lang-btn" type="button">EN</button>
+      </div>
+      <button id="settingsToggle" class="icon-btn" type="button" aria-expanded="false" aria-controls="settingsPanel" title="Backend-URL">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+        </svg>
+        <span id="backendDot" class="status-dot unknown" aria-hidden="true"></span>
+      </button>
+    </div>
+  </header>
+
+  <section id="settingsPanel" class="card settings hidden">
+    <label class="tiny-label" for="backendInput" id="backendLabel">Backend-URL</label>
+    <div class="row">
+      <input id="backendInput" type="url" spellcheck="false" placeholder="http://localhost:3000" />
+      <button id="backendSave" class="btn btn-secondary" type="button">Speichern</button>
+    </div>
+    <div class="chips" id="backendPresets">
+      <button class="chip" type="button" data-backend="http://localhost:3000">localhost:3000</button>
+      <button class="chip" type="button" data-backend="http://localhost:3001">localhost:3001</button>
+    </div>
+    <div class="backend-status">
+      <span id="backendStatusText" class="tiny-muted">…</span>
+      <button id="backendTest" class="link-btn" type="button">Verbindung testen</button>
+    </div>
+    <label class="check-row"><input id="demoModeToggle" type="checkbox" /> <span id="demoModeLabel">Demo-Modus (schnell, ohne externe Provider)</span></label>
+    <p class="tiny-muted" id="backendHint">Tipp: Codespaces-Forwarding-URL (https://…app.github.dev) oder Render-URL (https://…onrender.com) einfach hier einfügen.</p>
+  </section>
+
+  <main>
+    <section class="card tab-card">
+      <div class="tab-head">
+        <span class="tiny-label" id="activeTabLabel">Aktiver Tab</span>
+        <span id="tabBadge" class="badge badge-muted">…</span>
+      </div>
+      <div id="tabTitle" class="tab-title">…</div>
+      <div id="tabUrl" class="tab-url"></div>
+      <p id="tabHint" class="hint hidden"></p>
+      <button id="auditBtn" class="btn btn-primary btn-block" type="button">Diese Seite prüfen</button>
+    </section>
+
+    <section id="errorCard" class="card error-card hidden" role="alert">
+      <strong id="errorTitle">Fehler</strong>
+      <p id="errorText"></p>
+      <div class="row">
+        <button id="errorRetry" class="btn btn-secondary" type="button">Erneut versuchen</button>
+        <button id="errorSettings" class="link-btn" type="button">Backend-URL prüfen</button>
+      </div>
+    </section>
+
+    <section id="agentCard" class="card agent-card hidden">
+      <div class="agent-head">
+        <span class="agent-avatar" aria-hidden="true">◎</span>
+        <strong id="agentTitle">SiteRadar Agent</strong>
+        <span id="agentStatus" class="badge badge-info">läuft</span>
+      </div>
+      <ol id="agentFeed" class="feed" aria-live="polite"></ol>
+      <div id="agentWorking" class="working hidden"><span class="spinner"></span><span id="agentWorkingText">Agent arbeitet…</span></div>
+    </section>
+
+    <section id="resultArea" class="hidden">
+      <section class="card score-card">
+        <div id="scoreBadge" class="score-badge">–</div>
+        <div class="score-meta">
+          <div class="score-line"><strong id="scoreValue">–/100</strong><span id="gradeBadge" class="badge">Note –</span></div>
+          <div id="scoreHost" class="tiny-muted"></div>
+          <div id="scoreIssues" class="tiny-muted"></div>
+        </div>
+      </section>
+
+      <section id="summaryCard" class="card hidden">
+        <span class="tiny-label" id="summaryLabel">Website-Zusammenfassung</span>
+        <p id="summaryText" class="summary-text"></p>
+        <p id="agentSummaryText" class="tiny-muted"></p>
+      </section>
+
+      <section class="card">
+        <span class="tiny-label" id="categoriesLabel">Kategorien</span>
+        <div id="categoryBars" class="bars"></div>
+      </section>
+
+      <section class="card">
+        <span class="tiny-label" id="issuesLabel">Wichtigste Probleme</span>
+        <ul id="issuesList" class="issues"></ul>
+      </section>
+
+      <section class="card">
+        <span class="tiny-label" id="nextStepsLabel">Nächste Schritte</span>
+        <div id="nextSteps" class="chips"></div>
+        <div class="report-links">
+          <button id="openOwnerBtn" class="link-btn" type="button">Inhaber-Bericht öffnen</button>
+          <button id="openTechBtn" class="link-btn" type="button">Techniker-Bericht öffnen</button>
+          <button id="openAppBtn" class="link-btn" type="button">In SiteRadar-App öffnen</button>
+        </div>
+      </section>
+
+      <section id="fixesCard" class="card hidden">
+        <span class="tiny-label" id="fixesLabel">Fertige Fixes</span>
+        <div class="chips" id="fixTabs"></div>
+        <pre id="fixCode" class="code"></pre>
+        <button id="copyFixBtn" class="btn btn-secondary" type="button">Kopieren</button>
+      </section>
+    </section>
+
+    <section id="chatCard" class="card chat-card hidden">
+      <span class="tiny-label" id="chatLabel">Agent fragen</span>
+      <div id="chatThread" class="thread" aria-live="polite"></div>
+      <div id="chatSuggestions" class="chips"></div>
+      <form id="chatForm" class="row chat-form">
+        <input id="chatInput" type="text" autocomplete="off" placeholder="z. B. Welche Impressum-Angaben fehlen?" />
+        <button id="chatSend" class="btn btn-primary" type="submit">Senden</button>
+      </form>
+    </section>
+  </main>
+
+  <script type="module" src="dist/sidepanel.js"></script>
+</body>
+</html>

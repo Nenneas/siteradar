@@ -2127,7 +2127,7 @@ function renderQsBranchChips() {
   if (!wrap) return;
   wrap.innerHTML = QS_BRANCHES.map((b) => {
     const active = qsSelectedBranches.includes(b.id);
-    return '<button type="button" class="chip' + (active ? " active" : "") + '" data-qs-branch="' + b.id + '">' + esc(currentLang === "de" ? b.de : b.en) + "</button>";
+    return '<button type="button" class="chip-btn' + (active ? " active" : "") + '" aria-pressed="' + (active ? "true" : "false") + '" data-qs-branch="' + b.id + '">' + (active ? "✓ " : "") + esc(currentLang === "de" ? b.de : b.en) + "</button>";
   }).join("");
   wrap.querySelectorAll("[data-qs-branch]").forEach((btn) => {
     btn.addEventListener("click", () => {

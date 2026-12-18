@@ -232,6 +232,96 @@ ${"\x60\x60\x60"}
 `;
 }
 
+
+function clip(text: string, max: number): string {
+  const t = (text || "").replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  return cut.slice(0, Math.max(cut.lastIndexOf(" "), 40)).trim() + "…";
+}
+
+/** Deterministic website summary from crawled title/meta/headings/body and Maps/location data. */
+export function buildDeterministicWebsiteSummary(
+  crawl: CrawlResult,
+  maps: MapsListing,
+  audit: AuditResult,
+  lang: AppLang = "de"
+): string {
+  const isDe = lang !== "en";
+  const home = crawl.pages[0];
+  const label = crawl.inputLabel || "";
+  let host = "";
+  try {
+    host = new URL(crawl.rootUrl).hostname.replace(/^www\./, "");
+  } catch {
+    host = crawl.rootUrl;
+  }
+  if (host.endsWith(".invalid") || host === "invalid.localhost") host = "";
+
+  if (crawl.researchMode || crawl.unreachable) {
+    const name = maps.name || label || host || (isDe ? "Der Betrieb" : "The business");
+    const where = maps.address || "";
+    const cat = maps.categories?.[0];
+    const research = (home?.fullText || "").trim();
+    if (crawl.researchMode === "no-website") {
+      const base = isDe
+        ? name + " ist ein lokaler Betrieb" + (cat ? " (" + cat + ")" : "") + (where ? " in " + where : "") + ". Es konnte keine eigene Website gefunden werden — Kunden finden den Betrieb aktuell vor allem über Google Maps bzw. Branchenverzeichnisse."
+        : name + " is a local business" + (cat ? " (" + cat + ")" : "") + (where ? " in " + where : "") + ". No own website could be found — customers currently find the business mainly via Google Maps or directories.";
+      return research ? base + " " + clip(research, 320) : base;
+    }
+    const base = isDe
+      ? "Die Website " + (host || label) + " von " + name + " konnte nicht zuverlässig geladen werden (" + (crawl.unreachableReason || "nicht erreichbar") + ")."
+      : "The website " + (host || label) + " of " + name + " could not be loaded reliably (" + (crawl.unreachableReason || "unreachable") + ").";
+    return research ? base + " " + clip(research, 380) : base;
+  }
+
+  const siteName = maps.name || home?.ogTags?.["og:site_name"] || audit.extractedNap.name || host;
+  const title = (home?.title || "").trim();
+  const desc = (home?.metaDescription || home?.ogTags?.["og:description"] || "").trim();
+  const heads = [...(home?.h1s || []), ...(home?.headings || []).filter((h) => h.tag === "h2").map((h) => h.text)]
+    .map((h) => h.replace(/\s+/g, " ").trim())
+    .filter((h, i, arr) => h && h.length > 2 && h.length < 90 && arr.indexOf(h) === i)
+    .slice(0, 3);
+  const body = clip(home?.textSnippet || "", 220);
+  const place = maps.address || audit.extractedNap.address || "";
+  const cat = maps.categories?.[0];
+  const parts: string[] = [];
+  if (isDe) {
+    parts.push(
+      (siteName || host) + " ist die Website " + (host ? "unter " + host : "") + (title && title !== siteName ? " („" + clip(title, 80) + "“)" : "") + "."
+    );
+    if (desc) parts.push(clip(desc, 220));
+    else if (body) parts.push("Inhalt laut Startseite: " + body);
+    if (heads.length) parts.push("Schwerpunkte auf der Seite: " + heads.join(", ") + ".");
+    if (place || cat) parts.push("Standort/Branche: " + [cat, place].filter(Boolean).join(" · ") + ".");
+    parts.push(
+      "Erster Eindruck: " +
+        (audit.overallScore >= 75
+          ? "solider, vertrauenswürdiger Auftritt."
+          : audit.overallScore >= 55
+            ? "brauchbare Basis, aber mit sichtbaren Lücken bei Vertrauen, Auffindbarkeit oder Mobilnutzung."
+            : "deutlicher Verbesserungsbedarf, bevor Besucher zu Kunden werden.")
+    );
+  } else {
+    parts.push(
+      (siteName || host) + " is the website " + (host ? "at " + host : "") + (title && title !== siteName ? ' ("' + clip(title, 80) + '")' : "") + "."
+    );
+    if (desc) parts.push(clip(desc, 220));
+    else if (body) parts.push("Homepage content: " + body);
+    if (heads.length) parts.push("Key topics on the page: " + heads.join(", ") + ".");
+    if (place || cat) parts.push("Location/industry: " + [cat, place].filter(Boolean).join(" · ") + ".");
+    parts.push(
+      "First impression: " +
+        (audit.overallScore >= 75
+          ? "solid and trustworthy."
+          : audit.overallScore >= 55
+            ? "decent foundation, but with visible gaps in trust, visibility or mobile usability."
+            : "clear need for improvement before visitors become customers.")
+    );
+  }
+  return parts.join(" ").replace(/\s+/g, " ").trim();
+}
+
 export async function generateFixes(
   crawl: CrawlResult,
   maps: MapsListing,
@@ -252,6 +342,7 @@ export async function generateFixes(
     action: issue.explanation,
   }));
 
+  const fallbackWebsiteSummary = buildDeterministicWebsiteSummary(crawl, maps, audit, lang);
   const criticalCount = audit.issues.filter((i) => i.severity === "critical").length;
   const highCount = audit.issues.filter((i) => i.severity === "high").length;
   const fallbackSummary =
@@ -279,6 +370,15 @@ export async function generateFixes(
         categories: audit.categories.map((c) => ({ label: c.label, score: c.score })),
         mapsStatus: maps.status,
         napMismatches: audit.napDiff.filter((r) => r.status !== "match" && r.status !== "unavailable"),
+        businessName: maps.name || audit.extractedNap.name || undefined,
+        pageTitle: crawl.pages[0]?.title || undefined,
+        metaDescription: crawl.pages[0]?.metaDescription || undefined,
+        headings: (crawl.pages[0]?.headings || []).slice(0, 10).map((h) => h.text),
+        homepageText: (crawl.pages[0]?.textSnippet || "").slice(0, 900),
+        mapsAddress: maps.address,
+        mapsCategories: maps.categories,
+        researchMode: crawl.researchMode,
+        unreachableReason: crawl.unreachableReason,
         topIssues: audit.issues.slice(0, 8).map((i) => ({
           severity: i.severity,
           category: i.category,
@@ -302,8 +402,8 @@ export async function generateFixes(
               role: "system",
               content:
                 lang === "de"
-                  ? "Du bist ein praxisnaher Website-Berater für lokale Betriebe in Österreich/DACH. Antworte in klarem, verständlichem Deutsch (ohne IT-Fachchinesisch) als striktes JSON mit den Schlüsseln: executiveSummary (2–3 knackige Sätze zum Kundennutzen) und prioritizedFixes (bis zu 5 Objekte: { rank, severity, title, businessImpact, action })."
-                  : "You are an expert DACH Local SME Web Consultant. Return strict JSON in plain business English with keys: executiveSummary (2-3 punchy sentences focusing on customer & local-search impact) and prioritizedFixes (up to 5 objects: { rank, severity, title, businessImpact, action }).",
+                  ? "Du bist ein praxisnaher Website-Berater für lokale Betriebe in Österreich/DACH. Antworte in klarem, verständlichem Deutsch (ohne IT-Fachchinesisch) als striktes JSON mit den Schlüsseln: executiveSummary (2–3 knackige Sätze zum Kundennutzen), websiteSummary (2–4 klare Sätze: Was ist diese Website bzw. dieser Betrieb, welche Produkte/Leistungen werden angeboten, Ort/Zielgruppe, allgemeiner erster Eindruck — nur anhand der gelieferten Inhalte) und prioritizedFixes (bis zu 5 Objekte: { rank, severity, title, businessImpact, action })."
+                  : "You are an expert DACH Local SME Web Consultant. Return strict JSON in plain business English with keys: executiveSummary (2-3 punchy sentences focusing on customer & local-search impact), websiteSummary (2-4 clear sentences: what this website/business is, which products/services it offers, location/target audience, overall first impression — based only on the provided content) and prioritizedFixes (up to 5 objects: { rank, severity, title, businessImpact, action }).",
             },
             {
               role: "user",
@@ -322,8 +422,13 @@ export async function generateFixes(
         if (content) {
           const parsed = JSON.parse(content) as {
             executiveSummary?: string;
+            websiteSummary?: string;
             prioritizedFixes?: FixBundle["prioritizedFixes"];
           };
+          const websiteSummary =
+            typeof parsed.websiteSummary === "string" && parsed.websiteSummary.trim()
+              ? parsed.websiteSummary.trim()
+              : fallbackWebsiteSummary;
           const summary = parsed.executiveSummary?.trim() || fallbackSummary;
           const fixes =
             Array.isArray(parsed.prioritizedFixes) && parsed.prioritizedFixes.length > 0
@@ -334,6 +439,7 @@ export async function generateFixes(
             generator: "grok",
             model,
             executiveSummary: summary,
+            websiteSummary,
             prioritizedFixes: fixes,
             headSeoSnippet,
             localBusinessJsonLd,
@@ -361,6 +467,7 @@ export async function generateFixes(
   return {
     generator: "deterministic",
     executiveSummary: fallbackSummary,
+    websiteSummary: fallbackWebsiteSummary,
     prioritizedFixes: fallbackFixes,
     headSeoSnippet,
     localBusinessJsonLd,

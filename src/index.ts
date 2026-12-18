@@ -2,7 +2,15 @@ import "dotenv/config";
 import crypto from "crypto";
 import path from "path";
 import express, { Request, Response } from "express";
-import { crawlSite } from "./crawler";
+import { crawlSite, syntheticPage } from "./crawler";
+import {
+  cleanInput,
+  looksLikeWebsite,
+  lookupBusinessInOsm,
+  lookupBusinessOnMaps,
+  OsmPlace,
+} from "./inputResolver";
+import { hasGrok, researchBusinessWithGrok } from "./grokResearch";
 import { lookupGoogleMaps } from "./googleMaps";
 import { runAudit } from "./auditor";
 import { runPassiveCveCheck } from "./cveCheck";
@@ -21,6 +29,8 @@ import {
   AuditRequest,
   DemoPreset,
   FullAuditResponse,
+  CrawlResult,
+  InputResolution,
   LeadDiscoveryRequest,
   LeadSearchPreferences,
   ManualMapsInput,
@@ -30,6 +40,17 @@ import {
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 
+// Lightweight CORS so browser extensions (e.g. chrome-extension:// Side Panel) and other tabs can call the API.
+app.use((req: Request, res: Response, next) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  if (req.method === "OPTIONS") {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
 app.use(express.json({ limit: "2mb" }));
 app.use(express.static(path.join(__dirname, "..", "public")));
 
@@ -107,6 +128,48 @@ function parseBool(raw: unknown): boolean {
   return raw === true || raw === "true" || raw === "1" || raw === "on";
 }
 
+
+function researchCrawl(params: {
+  url: string;
+  label: string;
+  mode: "no-website" | "unreachable";
+  reason?: string;
+  text: string;
+  source: "grok" | "maps" | "osm" | "metadata";
+  notes?: string[];
+  base?: CrawlResult;
+}): CrawlResult {
+  const provider = params.source === "grok" ? "grok-research" : "unreachable-fallback";
+  const page = syntheticPage(params.url, params.label, params.text);
+  page.provider = provider;
+  return {
+    rootUrl: params.url,
+    provider,
+    pages: [page],
+    discoveredLinks: [],
+    durationMs: params.base?.durationMs || 0,
+    warnings: [...(params.base?.warnings || []), ...(params.notes || [])],
+    unreachable: true,
+    unreachableReason: params.reason,
+    fetchFailures: params.base?.fetchFailures,
+    httpsBroken: params.base?.httpsBroken,
+    researchMode: params.mode,
+    researchSource: params.source,
+    researchNotes: params.notes,
+    inputLabel: params.label,
+  };
+}
+
+function osmToMaps(place: OsmPlace, query: string): ManualMapsInput {
+  return {
+    name: place.name,
+    address: place.address || place.displayName,
+    phone: place.phone,
+    website: place.website,
+    category: place.category,
+  };
+}
+
 async function executeAuditPipeline(
   reqBody: AuditRequest,
   emitStep?: (ev: AgentStepEvent) => void,
@@ -147,47 +210,232 @@ async function executeAuditPipeline(
   const focus: AuditFocus[] = parseFocus(reqBody.focus);
   const demoMode = parseBool(reqBody.demoMode);
 
+  // Step 0: Smart input resolution (URL/domain vs. business name)
+  const originalInput = cleanInput(reqBody.url);
+  const inputIsUrl = looksLikeWebsite(originalInput);
+  let crawlTarget = originalInput;
+  let resolvedMaps: ManualMapsInput | undefined;
+  let osmPlace: OsmPlace | null = null;
+  let preResearch: Awaited<ReturnType<typeof researchBusinessWithGrok>> = null;
+  const resolution: InputResolution = {
+    originalInput,
+    kind: inputIsUrl ? "url" : "business-name",
+    mode: "crawl",
+  };
+  let researchOnly: CrawlResult | null = null;
+  const businessQuery = !inputIsUrl ? originalInput : reqBody.businessName?.trim() || originalInput;
+
+  if (!inputIsUrl) {
+    pushStep("resolve", "running", isDe ? "Keine direkte URL erkannt — suche Website für „" + originalInput + "“…" : 'No direct URL detected — looking for the website of "' + originalInput + '"…');
+    narrate(
+      "resolve",
+      "running",
+      isDe
+        ? "Keine direkte URL erkannt — suche Website für „" + originalInput + "“ über Google Maps & Recherche…"
+        : 'No direct URL detected — searching for the website of "' + originalInput + '" via Google Maps & research…'
+    );
+    let foundUrl: string | undefined;
+    let via: InputResolution["resolvedVia"];
+
+    if (!demoMode) {
+      const mapsHit = await lookupBusinessOnMaps(businessQuery, reqBody.city);
+      if (mapsHit) {
+        resolvedMaps = {
+          name: mapsHit.name,
+          address: mapsHit.address,
+          phone: mapsHit.phone,
+          website: mapsHit.website,
+          rating: mapsHit.rating,
+          reviewCount: mapsHit.reviewCount,
+          category: mapsHit.categories?.[0],
+        };
+        if (mapsHit.website && looksLikeWebsite(mapsHit.website)) {
+          foundUrl = mapsHit.website;
+          via = "google-maps";
+        }
+      }
+      if (!foundUrl) {
+        osmPlace = await lookupBusinessInOsm(businessQuery, reqBody.city);
+        if (osmPlace && !resolvedMaps) resolvedMaps = osmToMaps(osmPlace, businessQuery);
+        if (osmPlace?.website && looksLikeWebsite(osmPlace.website)) {
+          foundUrl = osmPlace.website;
+          via = "openstreetmap";
+        }
+      }
+      if (!foundUrl && hasGrok()) {
+        preResearch = await researchBusinessWithGrok({
+          query: originalInput,
+          businessName: businessQuery,
+          city: reqBody.city,
+          knownInfo: resolvedMaps ? { ...resolvedMaps } : osmPlace ? { ...osmPlace } : undefined,
+          lang,
+        });
+        if (preResearch?.website) {
+          foundUrl = preResearch.website;
+          via = "grok";
+        }
+      }
+    }
+
+    if (foundUrl) {
+      crawlTarget = foundUrl;
+      resolution.resolvedUrl = foundUrl;
+      resolution.resolvedVia = via;
+      pushStep("resolve", "done", (isDe ? "Website gefunden: " : "Website found: ") + foundUrl + " (" + via + ")");
+      narrate("resolve", "done", isDe ? "Website gefunden: " + foundUrl + " — starte jetzt den Crawl…" : "Website found: " + foundUrl + " — starting the crawl now…");
+    } else {
+      resolution.mode = "research-no-website";
+      pushStep("resolve", "warn", isDe ? "Keine Website gefunden — erstelle Recherche-Audit (Google Maps / OpenStreetMap / Grok)." : "No website found — creating a research audit (Google Maps / OpenStreetMap / Grok).");
+      narrate(
+        "research",
+        "warn",
+        isDe
+          ? "Keine Website für „" + originalInput + "“ gefunden — ich erstelle ein Recherche-Audit aus Google Maps, OpenStreetMap" + (hasGrok() ? " & Grok" : "") + "."
+          : 'No website found for "' + originalInput + '" — creating a research audit from Google Maps, OpenStreetMap' + (hasGrok() ? " & Grok" : "") + "."
+      );
+      if (!preResearch && hasGrok() && !demoMode) {
+        preResearch = await researchBusinessWithGrok({
+          query: originalInput,
+          businessName: businessQuery,
+          city: reqBody.city,
+          knownInfo: resolvedMaps ? { ...resolvedMaps } : osmPlace ? { ...osmPlace } : undefined,
+          lang,
+        });
+      }
+      const label = resolvedMaps?.name || osmPlace?.name || businessQuery;
+      const place = resolvedMaps?.address || osmPlace?.address || osmPlace?.displayName || reqBody.city || "";
+      const source: "grok" | "maps" | "osm" | "metadata" = preResearch ? "grok" : resolvedMaps && !osmPlace ? "maps" : osmPlace ? "osm" : "metadata";
+      const text =
+        preResearch?.summary ||
+        (isDe
+          ? label + (place ? " (" + place + ")" : "") + " — kein eigener Webauftritt gefunden."
+          : label + (place ? " (" + place + ")" : "") + " — no own website found.");
+      const notes = preResearch?.recommendations || [];
+      let pseudo = "https://no-website.invalid/";
+      researchOnly = researchCrawl({ url: pseudo, label, mode: "no-website", text, source, notes });
+      resolution.note = isDe ? "Recherche-Audit ohne Website (Grok / Maps / OSM)" : "Research audit without website (Grok / Maps / OSM)";
+    }
+  }
+
   // Step 1: Discover & Crawl (max 5 pages)
   const crawlStartIso = new Date().toISOString();
   const crawlT0 = Date.now();
-  pushStep(
-    "crawl",
-    "running",
-    isDe ? `Prüfe Startseite, Impressum & Kontakt auf ${reqBody.url}...` : `Checking homepage and legal/contact pages on ${reqBody.url}...`
-  );
-  narrate(
-    "crawl",
-    "running",
-    (isDe ? `Ich starte den Crawl für ${reqBody.url}…` : `Starting crawl for ${reqBody.url}…`) +
-      (demoMode ? (isDe ? " (Demo-Modus: schneller Direkt-Crawl)" : " (Demo mode: fast direct crawl)") : "")
-  );
-  const crawl = await crawlSite(
-    reqBody.url,
-    (msg) => {
-      pushStep("crawl", "running", msg);
-    },
-    { directOnly: demoMode }
-  );
+  let crawl: CrawlResult;
+  if (researchOnly) {
+    crawl = researchOnly;
+  } else {
+    pushStep(
+      "crawl",
+      "running",
+      isDe ? "Prüfe Startseite, Impressum & Kontakt auf " + crawlTarget + "..." : "Checking homepage and legal/contact pages on " + crawlTarget + "..."
+    );
+    narrate(
+      "crawl",
+      "running",
+      (isDe ? "Ich starte den Crawl für " + crawlTarget + "…" : "Starting crawl for " + crawlTarget + "…") +
+        (demoMode ? (isDe ? " (Demo-Modus: schneller Direkt-Crawl)" : " (Demo mode: fast direct crawl)") : "")
+    );
+    try {
+      crawl = await crawlSite(crawlTarget, (msg) => pushStep("crawl", "running", msg), { directOnly: demoMode });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      crawl = researchCrawl({ url: "https://unreachable.invalid/", label: crawlTarget, mode: "unreachable", reason: msg, text: "", source: "metadata" });
+      crawl.rootUrl = crawlTarget;
+    }
+
+    if (crawl.unreachable) {
+      const reason = crawl.unreachableReason || "fetch failed";
+      resolution.mode = "research-unreachable";
+      pushStep("crawl", "warn", isDe ? "Website direkt nicht erreichbar (" + reason + ")" : "Website not directly reachable (" + reason + ")");
+      narrate(
+        "research",
+        "warn",
+        isDe
+          ? "Website direkt nicht erreichbar (" + reason + ") — starte automatische Grok- & Google-Maps-Recherche…"
+          : "Website not directly reachable (" + reason + ") — starting automatic Grok & Google Maps research…"
+      );
+      let host = crawlTarget;
+      try {
+        host = new URL(crawl.rootUrl).hostname.replace(/^www\./, "");
+      } catch {
+        // keep
+      }
+      let research = preResearch;
+      if (!research && hasGrok()) {
+        research = await researchBusinessWithGrok({
+          query: originalInput,
+          businessName: reqBody.businessName,
+          city: reqBody.city,
+          url: crawlTarget,
+          unreachableReason: reason,
+          lang,
+        });
+      }
+      if (!osmPlace && !research) {
+        osmPlace = await lookupBusinessInOsm(reqBody.businessName?.trim() || host, reqBody.city);
+        if (osmPlace && !resolvedMaps) resolvedMaps = osmToMaps(osmPlace, host);
+      }
+      const source: "grok" | "maps" | "osm" | "metadata" = research ? "grok" : osmPlace ? "osm" : "metadata";
+      const text =
+        research?.summary ||
+        (osmPlace
+          ? (isDe ? "OpenStreetMap-Eintrag: " : "OpenStreetMap entry: ") + (osmPlace.displayName || osmPlace.name || "")
+          : isDe
+            ? "Zur Domain " + host + " liegen aktuell keine weiteren öffentlichen Inhalte vor, da die Website nicht geladen werden konnte."
+            : "No further public content is available for " + host + " because the website could not be loaded.");
+      const base = crawl;
+      let safeUrl = base.rootUrl;
+      try {
+        new URL(safeUrl);
+      } catch {
+        safeUrl = "https://unreachable.invalid/";
+      }
+      crawl = researchCrawl({
+        url: safeUrl,
+        label: reqBody.businessName?.trim() || host,
+        mode: "unreachable",
+        reason,
+        text,
+        source,
+        notes: research?.recommendations,
+        base,
+      });
+      narrate(
+        "research",
+        "done",
+        research
+          ? isDe ? "Grok-Recherche abgeschlossen — ich erstelle daraus den Bericht." : "Grok research complete — building the report from it."
+          : isDe ? "Recherche abgeschlossen (ohne Grok-Key aus öffentlichen Daten) — ich erstelle daraus den Bericht." : "Research complete (from public data, no Grok key) — building the report from it."
+      );
+    }
+  }
+  if (resolution.kind === "url") resolution.resolvedUrl = crawl.rootUrl;
+  if (inputIsUrl) resolution.resolvedVia = "input";
   const crawlMs = Date.now() - crawlT0;
-  recordSpan(trace, "crawl-site", crawlStartIso, new Date().toISOString(), { url: reqBody.url }, {
+  recordSpan(trace, "crawl-site", crawlStartIso, new Date().toISOString(), { url: crawlTarget }, {
     provider: crawl.provider,
     pagesCrawled: crawl.pages.length,
   });
-  pushStep(
-    "crawl",
-    "done",
-    isDe
-      ? `${crawl.pages.length} Seite(n) geprüft via ${crawl.provider} (${crawl.pages.map((p) => p.role).join(", ")})`
-      : `Checked ${crawl.pages.length} page(s) via ${crawl.provider} (${crawl.pages.map((p) => p.role).join(", ")})`,
-    crawlMs
-  );
-  narrate(
-    "crawl",
-    "done",
-    isDe
-      ? `${crawl.pages.length} Seiten gecrawlt (Provider: ${crawl.provider}). Prüfe Impressum, DSGVO, SEO & Mobil…`
-      : `Crawled ${crawl.pages.length} page(s) (Provider: ${crawl.provider}). Checking Impressum, GDPR, SEO & mobile…`
-  );
+  if (!crawl.researchMode) {
+    pushStep(
+      "crawl",
+      "done",
+      isDe
+        ? crawl.pages.length + " Seite(n) geprüft via " + crawl.provider + " (" + crawl.pages.map((p) => p.role).join(", ") + ")"
+        : "Checked " + crawl.pages.length + " page(s) via " + crawl.provider + " (" + crawl.pages.map((p) => p.role).join(", ") + ")",
+      crawlMs
+    );
+    narrate(
+      "crawl",
+      "done",
+      isDe
+        ? crawl.pages.length + " Seiten gecrawlt (Provider: " + crawl.provider + "). Prüfe Impressum, DSGVO, SEO & Mobil…"
+        : "Crawled " + crawl.pages.length + " page(s) (Provider: " + crawl.provider + "). Checking Impressum, GDPR, SEO & mobile…"
+    );
+  }
+  if (crawl.httpsBroken && !crawl.unreachable) {
+    narrate("crawl", "warn", isDe ? "HTTPS/SSL-Problem erkannt — Inhalte über Ausweichvariante geladen." : "HTTPS/SSL problem detected — content loaded via fallback variant.");
+  }
 
   // Step 2: Google Maps Match
   const mapsStartIso = new Date().toISOString();
@@ -209,7 +457,7 @@ async function executeAuditPipeline(
     businessName: reqBody.businessName,
     city: reqBody.city,
     websiteUrl: crawl.rootUrl,
-    manualMaps: reqBody.manualMaps,
+    manualMaps: reqBody.manualMaps || (resolvedMaps && !reqBody.manualMaps ? resolvedMaps : undefined),
     demoFallback,
     preferDemoFallback: demoMode,
   });
@@ -347,6 +595,31 @@ async function executeAuditPipeline(
     },
     { city: reqBody.city?.trim() || undefined, businessName: reqBody.businessName?.trim() || undefined, focus, demoMode }
   );
+  if (crawl.researchMode === "no-website") {
+    const label = crawl.inputLabel || originalInput;
+    const phrase = isDe ? "(keine Website gefunden)" : "(no website found)";
+    const swap = (v: string) =>
+      v
+        .split("https://no-website.invalid/")
+        .join(label + " " + phrase)
+        .split("no-website.invalid")
+        .join(label);
+    fixes.executiveSummary = swap(fixes.executiveSummary);
+    fixes.markdownReport = swap(fixes.markdownReport);
+    fixes.headSeoSnippet = swap(fixes.headSeoSnippet);
+    fixes.localBusinessJsonLd = swap(fixes.localBusinessJsonLd);
+    reports.ownerHtml = swap(reports.ownerHtml);
+    reports.ownerMarkdown = swap(reports.ownerMarkdown);
+    reports.technicianHtml = swap(reports.technicianHtml);
+    reports.technicianMarkdown = swap(reports.technicianMarkdown);
+    if (result.agentSummary) result.agentSummary = swap(result.agentSummary);
+  }
+  result.websiteSummary = fixes.websiteSummary;
+  result.inputResolution = resolution;
+  if (result.websiteSummary && result.agentSummary) {
+    result.agentSummary =
+      (isDe ? "Website-Zusammenfassung: " : "Website summary: ") + result.websiteSummary + "\n\n" + result.agentSummary;
+  }
   narrate("done", "done", isDe ? "Audit abgeschlossen — meine nächsten Schritte findest du unten." : "Audit complete — see my suggested next steps below.");
   return result;
 }

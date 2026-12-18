@@ -2,19 +2,33 @@ import * as cheerio from "cheerio";
 import { CrawledPage, CrawlProvider, CrawlResult, PageRole } from "./types";
 
 const MAX_PAGES = 5;
-const FETCH_TIMEOUT_MS = 10000;
-const USER_AGENT =
-  "Mozilla/5.0 (compatible; SMEAuditAgent/1.0; +https://github.com/sme-audit-agent)";
+const FETCH_TIMEOUT_MS = 9000;
+const BROWSER_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-export function normalizeUrl(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) throw new Error("URL is required");
-  const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  const parsed = new URL(withProto);
-  if (!["http:", "https:"].includes(parsed.protocol)) {
-    throw new Error("Only http and https URLs are supported");
+export { normalizeUrl } from "./inputResolver";
+import { normalizeUrl } from "./inputResolver";
+
+export interface FetchFailure {
+  url: string;
+  reason: string;
+  kind: "tls" | "dns" | "timeout" | "refused" | "http" | "network" | "empty";
+}
+
+function classifyError(err: unknown): { reason: string; kind: FetchFailure["kind"] } {
+  const e = err as { name?: string; message?: string; cause?: { code?: string; message?: string; cause?: { code?: string } } };
+  const code = e?.cause?.code || e?.cause?.cause?.code || "";
+  const msg = (e?.message || "") + " " + (e?.cause?.message || "") + " " + code;
+  if (/ENOTFOUND|EAI_AGAIN/.test(msg)) return { reason: "Domain nicht auflösbar / DNS (" + code + ")", kind: "dns" };
+  if (/ECONNREFUSED/i.test(msg)) return { reason: "Verbindung abgelehnt (ECONNREFUSED)", kind: "refused" };
+  if (/ECONNRESET|UND_ERR_SOCKET|socket hang up|EPIPE/i.test(msg)) return { reason: "Verbindung vom Server abgebrochen (" + (code || "reset") + ")", kind: "network" };
+  if (e?.name === "TimeoutError" || e?.name === "AbortError" || /TIMEOUT|timeout|aborted/i.test(msg)) {
+    return { reason: "Zeitüberschreitung (" + (code || "timeout") + ")", kind: "timeout" };
   }
-  return parsed.toString();
+  if (/CERT|TLS|SSL|certificate|altname/i.test(msg)) {
+    return { reason: "TLS-/Zertifikatsfehler (" + (code || "TLS") + ")", kind: "tls" };
+  }
+  return { reason: "Netzwerkfehler (" + (code || e?.message || "fetch failed") + ")", kind: "network" };
 }
 
 async function fetchViaOlostep(url: string, apiKey: string): Promise<{ html: string; statusCode: number } | null> {
@@ -22,13 +36,10 @@ async function fetchViaOlostep(url: string, apiKey: string): Promise<{ html: str
     const res = await fetch("https://api.olostep.com/v1/scrapes", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: "Bearer " + apiKey,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        url_to_scrape: url,
-        formats: ["html"],
-      }),
+      body: JSON.stringify({ url_to_scrape: url, formats: ["html"] }),
       signal: AbortSignal.timeout(12000),
     });
     if (!res.ok) return null;
@@ -43,7 +54,7 @@ async function fetchViaOlostep(url: string, apiKey: string): Promise<{ html: str
 
 async function fetchViaApify(url: string, token: string): Promise<{ html: string; statusCode: number } | null> {
   try {
-    const endpoint = `https://api.apify.com/v2/acts/apify~cheerio-scraper/run-sync-get-dataset-items?token=${encodeURIComponent(token)}&timeout=15`;
+    const endpoint = "https://api.apify.com/v2/acts/apify~cheerio-scraper/run-sync-get-dataset-items?token=" + encodeURIComponent(token) + "&timeout=15";
     const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -64,10 +75,12 @@ async function fetchViaApify(url: string, token: string): Promise<{ html: string
   }
 }
 
-async function fetchDirect(url: string): Promise<{ html: string; statusCode: number; finalUrl: string; headers: Record<string, string> }> {
+async function fetchDirect(
+  url: string
+): Promise<{ html: string; statusCode: number; finalUrl: string; headers: Record<string, string> }> {
   const res = await fetch(url, {
     headers: {
-      "User-Agent": USER_AGENT,
+      "User-Agent": BROWSER_UA,
       Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
       "Accept-Language": "de-AT,de;q=0.9,en;q=0.8",
     },
@@ -83,31 +96,86 @@ async function fetchDirect(url: string): Promise<{ html: string; statusCode: num
   return { html, statusCode: res.status, finalUrl: res.url || url, headers };
 }
 
+interface PageFetch {
+  html: string;
+  statusCode: number;
+  finalUrl: string;
+  provider: CrawlProvider;
+  fetchTimeMs: number;
+  headers?: Record<string, string>;
+}
+
+function looksLikeHtml(html: string): boolean {
+  return Boolean(html && html.trim().length > 80);
+}
+
+/** Provider cascade for one URL: Olostep → Apify → direct browser-like fetch. Never throws. */
 async function fetchPageHtml(
   url: string,
   warnings: string[],
-  directOnly = false
-): Promise<{ html: string; statusCode: number; finalUrl: string; provider: CrawlProvider; fetchTimeMs: number; headers?: Record<string, string> }> {
+  directOnly = false,
+  failures?: FetchFailure[]
+): Promise<PageFetch | null> {
   const start = Date.now();
   const olostepKey = directOnly ? undefined : process.env.OLOSTEP_API_KEY?.trim();
   const apifyToken = directOnly ? undefined : process.env.APIFY_TOKEN?.trim();
 
   if (olostepKey) {
     const olo = await fetchViaOlostep(url, olostepKey);
-    if (olo) {
+    if (olo && looksLikeHtml(olo.html)) {
       return { ...olo, finalUrl: url, provider: "olostep", fetchTimeMs: Date.now() - start };
     }
-    warnings.push(`Olostep scrape failed for ${url}; fell back to direct fetch.`);
-  } else if (apifyToken) {
+    warnings.push("Olostep scrape failed for " + url + "; trying next provider.");
+  }
+  if (apifyToken) {
     const api = await fetchViaApify(url, apifyToken);
-    if (api) {
+    if (api && looksLikeHtml(api.html)) {
       return { ...api, finalUrl: url, provider: "apify", fetchTimeMs: Date.now() - start };
     }
-    warnings.push(`Apify scrape failed for ${url}; fell back to direct fetch.`);
+    warnings.push("Apify scrape failed for " + url + "; trying direct fetch.");
   }
 
-  const direct = await fetchDirect(url);
-  return { ...direct, provider: "direct", fetchTimeMs: Date.now() - start };
+  try {
+    const direct = await fetchDirect(url);
+    if (direct.statusCode >= 400) {
+      failures?.push({ url, reason: "HTTP " + direct.statusCode, kind: "http" });
+    }
+    return { ...direct, provider: "direct", fetchTimeMs: Date.now() - start };
+  } catch (err) {
+    const c = classifyError(err);
+    failures?.push({ url, reason: c.reason, kind: c.kind });
+    return null;
+  }
+}
+
+/** Build ordered URL variants: original, root origin, www toggle, http fallback. */
+export function buildUrlVariants(rootUrl: string): string[] {
+  const out: string[] = [];
+  const add = (u: string) => {
+    if (!out.includes(u)) out.push(u);
+  };
+  let parsed: URL;
+  try {
+    parsed = new URL(rootUrl);
+  } catch {
+    return [rootUrl];
+  }
+  add(parsed.toString());
+  if (parsed.pathname !== "/" || parsed.search) add(parsed.origin + "/");
+  const host = parsed.hostname;
+  const toggled = host.startsWith("www.") ? host.slice(4) : "www." + host;
+  const toggle = new URL(parsed.toString());
+  toggle.hostname = toggled;
+  add(toggle.toString());
+  if (parsed.protocol === "https:") {
+    const http = new URL(parsed.toString());
+    http.protocol = "http:";
+    add(http.toString());
+    const httpRoot = new URL(parsed.origin + "/");
+    httpRoot.protocol = "http:";
+    add(httpRoot.toString());
+  }
+  return out.slice(0, 5);
 }
 
 function uniqueStrings(items: string[], max = 10): string[] {
@@ -349,14 +417,60 @@ export async function crawlSite(
 ): Promise<CrawlResult> {
   const directOnly = Boolean(options?.directOnly);
   const start = Date.now();
-  const rootUrl = normalizeUrl(rawUrl);
-  const rootOrigin = new URL(rootUrl).origin;
   const warnings: string[] = [];
+  const failures: FetchFailure[] = [];
+  let rootUrl: string;
+  try {
+    rootUrl = normalizeUrl(rawUrl);
+  } catch {
+    rootUrl = "https://invalid.localhost/";
+    failures.push({ url: rawUrl, reason: "Ungültige URL", kind: "network" });
+  }
+  let rootOrigin = new URL(rootUrl).origin;
 
   onProgress?.(`Fetching homepage ${rootUrl}...`);
-  const homeRaw = await fetchPageHtml(rootUrl, warnings, directOnly);
+  let homeRaw: PageFetch | null = null;
+  const variants = failures.length ? [] : buildUrlVariants(rootUrl);
+  for (const variant of variants) {
+    const attempt = await fetchPageHtml(variant, warnings, directOnly, failures);
+    if (attempt && attempt.statusCode < 400 && looksLikeHtml(attempt.html)) {
+      homeRaw = attempt;
+      if (variant !== rootUrl) {
+        warnings.push(`Homepage ${rootUrl} not usable; loaded variant ${variant} instead.`);
+        onProgress?.(`Retry succeeded with ${variant}`);
+      }
+      break;
+    }
+    if (attempt && attempt.statusCode < 400 && !looksLikeHtml(attempt.html)) {
+      failures.push({ url: variant, reason: "Leere Antwort", kind: "empty" });
+    }
+  }
+
+  if (!homeRaw) {
+    const reason = summarizeFailures(failures);
+    return {
+      rootUrl,
+      provider: "unreachable-fallback",
+      pages: [syntheticPage(rootUrl, rawUrl, "")],
+      discoveredLinks: [],
+      durationMs: Date.now() - start,
+      warnings,
+      unreachable: true,
+      unreachableReason: reason,
+      fetchFailures: failures,
+      httpsBroken: failures.some((f) => f.kind === "tls"),
+    };
+  }
+
+  const httpsBroken =
+    failures.some((f) => f.kind === "tls") ||
+    (rootUrl.startsWith("https://") && homeRaw.finalUrl.startsWith("http://"));
+  if (httpsBroken) {
+    warnings.push("HTTPS/TLS failed for the requested URL; content was loaded via a fallback (http or provider).");
+  }
+
   const homePage = parseHtml(
-    homeRaw.finalUrl,
+    homeRaw.finalUrl || rootUrl,
     "home",
     homeRaw.html,
     homeRaw.statusCode,
@@ -364,6 +478,11 @@ export async function crawlSite(
     homeRaw.fetchTimeMs,
     homeRaw.headers
   );
+  try {
+    rootOrigin = new URL(homePage.url).origin;
+  } catch {
+    // keep original origin
+  }
 
   // Discover up to 4 priority subpages (Impressum, Datenschutz, Kontakt, About)
   const roleOrder: PageRole[] = ["impressum", "datenschutz", "kontakt", "about"];
@@ -419,7 +538,7 @@ export async function crawlSite(
     const results = await Promise.allSettled(
       toCrawl.map(async (item) => {
         const res = await fetchPageHtml(item.url, warnings, directOnly);
-        if (res.statusCode >= 400) {
+        if (!res || res.statusCode >= 400) {
           return null;
         }
         return parseHtml(res.finalUrl, item.role, res.html, res.statusCode, res.provider, res.fetchTimeMs, res.headers);
@@ -440,5 +559,63 @@ export async function crawlSite(
     discoveredLinks,
     durationMs: Date.now() - start,
     warnings,
+    httpsBroken: httpsBroken || undefined,
+    fetchFailures: failures.length ? failures : undefined,
+  };
+}
+
+function summarizeFailures(failures: FetchFailure[]): string {
+  if (!failures.length) return "fetch failed";
+  const uniq: string[] = [];
+  for (const f of failures) {
+    const label = f.reason + " @ " + f.url;
+    if (!uniq.includes(label)) uniq.push(label);
+  }
+  return uniq.slice(0, 3).join("; ");
+}
+
+export function syntheticPage(url: string, label: string, text: string): CrawledPage {
+  let safeUrl = url;
+  try {
+    new URL(safeUrl);
+  } catch {
+    safeUrl = "https://research.invalid/";
+  }
+  return {
+    url: safeUrl,
+    role: "home",
+    statusCode: 0,
+    fetchTimeMs: 0,
+    htmlBytes: 0,
+    provider: "unreachable-fallback",
+    title: label,
+    metaDescription: "",
+    canonical: null,
+    viewport: null,
+    lang: null,
+    h1s: [],
+    headings: [],
+    ogTags: {},
+    jsonLd: [],
+    telLinks: [],
+    mailtoLinks: [],
+    phonesFound: [],
+    emailsFound: [],
+    addressesFound: [],
+    hoursFound: [],
+    imagesTotal: 0,
+    imagesWithAlt: 0,
+    inputsTotal: 0,
+    inputsWithLabel: 0,
+    emptyLinks: 0,
+    renderBlockingScripts: 0,
+    externalGoogleFonts: false,
+    trackersFound: [],
+    responseHeaders: {},
+    generatorMeta: null,
+    assetUrls: [],
+    textSnippet: text.slice(0, 1200),
+    fullText: text.slice(0, 15000),
+    links: [],
   };
 }

@@ -985,13 +985,82 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing, lang: AppLang = 
   const overallScore = clamp(
     categories.reduce((acc, c) => acc + (c.score * c.weight) / 100, 0)
   );
+  const finalScore = crawl.unreachable || crawl.researchMode ? Math.min(overallScore, 35) : overallScore;
+
+  // Reachability / research-only findings (site unreachable or business without website)
+  if (crawl.unreachable || crawl.researchMode) {
+    const isDe = lang === "de";
+    const reason = crawl.unreachableReason || (isDe ? "nicht erreichbar" : "unreachable");
+    if (crawl.researchMode === "no-website") {
+      issues.unshift({
+        id: "site-no-website",
+        category: "seo",
+        severity: "critical",
+        title: isDe ? "Keine eigene Website gefunden" : "No own website found",
+        explanation: isDe
+          ? "Für diesen Betrieb konnte weder über Google Maps, OpenStreetMap noch per Recherche eine eigene Website gefunden werden. Die Bewertung basiert daher auf Recherche- und Branchendaten."
+          : "No own website could be found for this business via Google Maps, OpenStreetMap or research. The assessment is therefore based on research and listing data.",
+        impact: isDe
+          ? "Ohne Website verlieren Sie Kunden, die Öffnungszeiten, Speisekarte, Leistungen oder Kontakt online suchen."
+          : "Without a website you lose customers who look up opening hours, menu, services or contact details online.",
+        ownerTitle: isDe ? "Einfache Website erstellen oder im Google-Profil verlinken" : "Launch a simple website or link one in your Google profile",
+        ownerExplanation: isDe
+          ? "Eine einfache Seite mit Leistungen, Öffnungszeiten, Adresse, Telefon (klickbar) und Impressum reicht für den Start. Verlinken Sie sie im Google-Unternehmensprofil."
+          : "A simple page with services, opening hours, address, clickable phone and legal notice is enough to start. Link it in your Google Business Profile.",
+      });
+    } else {
+      issues.unshift({
+        id: "site-unreachable",
+        category: "seo",
+        severity: "critical",
+        title: isDe ? "Website nicht zuverlässig erreichbar" : "Website not reliably reachable",
+        explanation: isDe
+          ? "Die Website konnte trotz mehrerer Versuche (Olostep, Apify, Direktabruf, Startseite, www/ohne www, http) nicht geladen werden: " + reason + ". Der Bericht basiert auf automatischer Recherche (Grok / Google Maps / OpenStreetMap)."
+          : "The website could not be loaded despite several attempts (Olostep, Apify, direct fetch, root page, www/non-www, http): " + reason + ". This report is based on automated research (Grok / Google Maps / OpenStreetMap).",
+        impact: isDe
+          ? "Wenn Besucher oder Google die Seite nicht erreichen, gehen Anfragen und Rankings verloren."
+          : "If visitors or Google cannot reach the site, enquiries and rankings are lost.",
+        ownerTitle: isDe ? "Erreichbarkeit beim Hoster prüfen lassen" : "Have your hosting provider check availability",
+        ownerExplanation: isDe
+          ? "Bitten Sie Hoster oder Techniker, Server-Erreichbarkeit, DNS, SSL-Zertifikat, Ladezeit und Bot-/Firewall-Sperren zu prüfen."
+          : "Ask your host or technician to check server availability, DNS, SSL certificate, load time and bot/firewall blocks.",
+        evidence: reason,
+      });
+    }
+  }
+  if (crawl.httpsBroken && !crawl.unreachable) {
+    const isDe = lang === "de";
+    issues.unshift({
+      id: "site-https-broken",
+      category: "seo",
+      severity: "critical",
+      title: isDe ? "HTTPS/SSL-Verbindung fehlerhaft" : "HTTPS/SSL connection broken",
+      explanation: isDe
+        ? "Der sichere HTTPS-Aufruf ist fehlgeschlagen (Zertifikat/TLS); Inhalte konnten nur über eine Ausweichvariante geladen werden."
+        : "The secure HTTPS request failed (certificate/TLS); content could only be loaded via a fallback variant.",
+      impact: isDe
+        ? "Browser zeigen Besuchern eine Sicherheitswarnung — viele springen sofort ab, Google wertet das negativ."
+        : "Browsers show visitors a security warning — many leave immediately and Google rates this negatively.",
+      ownerTitle: isDe ? "SSL-Zertifikat erneuern" : "Renew the SSL certificate",
+      ownerExplanation: isDe
+        ? "Lassen Sie ein gültiges SSL-Zertifikat (z. B. Let's Encrypt) für Domain und www-Variante einrichten und HTTPS erzwingen."
+        : "Have a valid SSL certificate (e.g. Let's Encrypt) set up for the domain and www variant and enforce HTTPS.",
+    });
+  }
+
+  if (crawl.researchMode) {
+    // Nothing was actually crawled — drop findings that assume homepage content was analysed.
+    for (let i = issues.length - 1; i >= 0; i--) {
+      if (!issues[i].id.startsWith("site-")) issues.splice(i, 1);
+    }
+  }
 
   const sevRank: Record<string, number> = { critical: 0, high: 1, medium: 2 };
   issues.sort((a, b) => sevRank[a.severity] - sevRank[b.severity]);
 
   const rawResult: AuditResult = {
-    overallScore,
-    grade: computeGrade(overallScore),
+    overallScore: finalScore,
+    grade: computeGrade(finalScore),
     categories,
     issues,
     napDiff,

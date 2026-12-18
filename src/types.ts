@@ -33,7 +33,7 @@ export interface AuditRequest {
 }
 
 export type PageRole = "home" | "impressum" | "datenschutz" | "kontakt" | "about" | "other";
-export type CrawlProvider = "olostep" | "apify" | "direct";
+export type CrawlProvider = "olostep" | "apify" | "direct" | "grok-research" | "unreachable-fallback";
 
 export interface CrawledPage {
   url: string;
@@ -80,6 +80,17 @@ export interface CrawlResult {
   discoveredLinks: { role: PageRole; url: string }[];
   durationMs: number;
   warnings: string[];
+  /** True when no crawl variant could load the homepage. */
+  unreachable?: boolean;
+  unreachableReason?: string;
+  fetchFailures?: { url: string; reason: string; kind: string }[];
+  /** HTTPS failed (TLS/cert) and content came via http/provider fallback. */
+  httpsBroken?: boolean;
+  /** Research-only audit (business name without website / unreachable site). */
+  researchMode?: "no-website" | "unreachable";
+  researchSource?: "grok" | "maps" | "osm" | "metadata";
+  researchNotes?: string[];
+  inputLabel?: string;
 }
 
 export interface MapsListing {
@@ -168,6 +179,8 @@ export interface AuditResult {
 export interface FixBundle {
   generator: "grok" | "deterministic";
   model?: string;
+  /** 2-4 sentence description of what the website/business is (Grok or deterministic). */
+  websiteSummary?: string;
   executiveSummary: string;
   prioritizedFixes: {
     rank: number;
@@ -223,7 +236,7 @@ export interface AgentAction {
 }
 
 export interface AgentNarrationEvent {
-  phase: "crawl" | "maps" | "cve" | "score" | "fix" | "done" | "error";
+  phase: "crawl" | "resolve" | "research" | "maps" | "cve" | "score" | "fix" | "done" | "error";
   status: "running" | "done" | "warn";
   message: string;
   timestamp: string;
@@ -264,6 +277,19 @@ export interface FullAuditResponse {
   city?: string;
   businessName?: string;
   demoMode?: boolean;
+  /** Short agent summary of what the website/business is. */
+  websiteSummary?: string;
+  /** How the audit input was interpreted. */
+  inputResolution?: InputResolution;
+}
+
+export interface InputResolution {
+  originalInput: string;
+  kind: "url" | "business-name";
+  resolvedUrl?: string;
+  resolvedVia?: "google-maps" | "openstreetmap" | "grok" | "input";
+  mode: "crawl" | "research-no-website" | "research-unreachable";
+  note?: string;
 }
 
 export interface DemoPreset {
@@ -276,7 +302,7 @@ export interface DemoPreset {
   demoMapsFallback?: ManualMapsInput;
 }
 
-export type LeadSource = "apify" | "olostep" | "openstreetmap" | "demo-pool" | "none";
+export type LeadSource = "apify" | "olostep" | "openstreetmap" | "demo-pool" | "grok-research" | "none";
 
 export type LeadIssueFilter = "impressum" | "privacy" | "tel" | "mobile" | "maps";
 

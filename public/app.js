@@ -65,7 +65,12 @@ const I18N = {
     auditHeroTitle: "Website in Sekunden auf Kunden- & Rechts-Lücken prüfen",
     auditHeroSub: "Live-Check für Impressum, DSGVO, Google Maps, KI-Sichtbarkeit, Mobilfreundlichkeit & passive Sicherheits-Updates.",
     demoLabel: "Live-Demo:",
-    urlLabel: "Website-Adresse (URL)",
+    urlLabel: "Website-URL oder Firmenname",
+    urlPh: "Website-URL oder Firmenname (z.B. mfjs.at oder Café Central Wien)",
+    urlHint: "Tipp: Du kannst auch nur einen Firmennamen eingeben — SiteRadar sucht die Website automatisch.",
+    websiteSummaryTitle: "Website-Zusammenfassung",
+    modeResearchNoSite: "Recherche-Audit · keine Website gefunden",
+    modeResearchUnreachable: "Recherche-Audit · Website nicht erreichbar",
     bizLabel: "Firmenname",
     optional: "(optional)",
     bizPlaceholder: "z. B. Café Sperl",
@@ -244,7 +249,12 @@ const I18N = {
     auditHeroTitle: "Audit any local business website in seconds",
     auditHeroSub: "Live check for DACH legal compliance, Google Maps match, AI search readiness, mobile usability & passive security updates.",
     demoLabel: "Live Demo:",
-    urlLabel: "Website URL",
+    urlLabel: "Website URL or business name",
+    urlPh: "Website URL or business name (e.g. mfjs.at or Café Central Wien)",
+    urlHint: "Tip: you can enter just a business name — SiteRadar finds the website automatically.",
+    websiteSummaryTitle: "Website Summary",
+    modeResearchNoSite: "Research audit · no website found",
+    modeResearchUnreachable: "Research audit · website unreachable",
     bizLabel: "Business Name",
     optional: "(optional)",
     bizPlaceholder: "e.g. Café Sperl",
@@ -789,6 +799,23 @@ function renderResult(data) {
   $("scoreRing").style.setProperty("--pct", `${audit.overallScore}%`);
   $("gradeBadge").textContent = `${t("gradeWord")} ${audit.grade}`;
   $("crawlMeta").textContent = `${crawl.pages.length} ${t("pagesChecked")} · ${crawl.durationMs} ms`;
+  const wsText = data.websiteSummary || (fixes && fixes.websiteSummary) || "";
+  const wsCard = $("websiteSummaryCard");
+  if (wsCard) {
+    wsCard.classList.toggle("hidden", !wsText);
+    $("websiteSummaryText").textContent = wsText;
+    const mode = crawl.researchMode || (data.inputResolution && data.inputResolution.mode);
+    const badge = $("auditModeBadge");
+    if (mode === "no-website" || mode === "research-no-website") {
+      badge.textContent = t("modeResearchNoSite");
+      badge.classList.remove("hidden");
+    } else if (mode === "unreachable" || mode === "research-unreachable") {
+      badge.textContent = t("modeResearchUnreachable");
+      badge.classList.remove("hidden");
+    } else {
+      badge.classList.add("hidden");
+    }
+  }
 
   const critCount = audit.issues.filter((i) => i.severity === "critical" || i.severity === "high").length;
   $("kpiCriticalVal").textContent = String(critCount);

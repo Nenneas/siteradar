@@ -215,12 +215,25 @@ export function buildDualReports(
   lang: AppLang = "de"
 ): DualReports {
   const isDe = lang === "de";
-  const businessTitle = maps.name || audit.extractedNap.name || crawl.rootUrl;
+  const businessTitle = maps.name || audit.extractedNap.name || crawl.inputLabel || crawl.rootUrl;
+  const displayUrl =
+    crawl.researchMode === "no-website"
+      ? lang === "de" ? "keine Website gefunden" : "no website found"
+      : crawl.rootUrl;
   const dateStr = new Date().toLocaleDateString(isDe ? "de-AT" : "en-GB", {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   });
+
+  const wsLabel = isDe ? "Website-Zusammenfassung" : "Website Summary";
+  const websiteSummaryHtml = fixes.websiteSummary
+    ? `
+    <div class="summary-box website-summary" style="border-left:4px solid #0ea5e9;">
+      <strong>${esc(wsLabel)}:</strong> ${esc(fixes.websiteSummary)}
+    </div>`
+    : "";
+  const websiteSummaryMd = fixes.websiteSummary ? `## ${wsLabel}\n${fixes.websiteSummary}\n\n` : "";
 
   const allPassed = audit.categories.flatMap((c) => c.passedChecks).slice(0, 8);
   const topCosting = audit.issues.slice(0, 6);
@@ -302,14 +315,14 @@ export function buildDualReports(
       <div>
         <span class="brand-tag">${esc(t.ownerTag)}</span>
         <h1>${esc(businessTitle)}</h1>
-        <p class="meta">Website: ${esc(crawl.rootUrl)} · ${esc(t.checkedOn)} ${esc(dateStr)}</p>
+        <p class="meta">Website: ${esc(displayUrl)} · ${esc(t.checkedOn)} ${esc(dateStr)}</p>
       </div>
       <div class="score-box">
         <div class="score-big" style="color:${scoreColor(audit.overallScore)}">${audit.overallScore}/100</div>
         <div class="score-sub">${esc(t.grade)} ${esc(audit.grade)}</div>
       </div>
     </header>
-
+${websiteSummaryHtml}
     <div class="summary-box">
       <strong>${esc(t.inPlain)}</strong> ${esc(fixes.executiveSummary)}
     </div>
@@ -396,11 +409,11 @@ ${audit.securityAdvisories.length ? `
   const ownerMarkdown = `# SiteRadar — ${t.ownerBar}
 
 - **${isDe ? "Betrieb" : "Business"}:** ${businessTitle}
-- **Website:** ${crawl.rootUrl}
+- **Website:** ${displayUrl}
 - **${isDe ? "Datum" : "Date"}:** ${dateStr}
 - **${isDe ? "Gesamtbewertung" : "Overall Health Score"}:** **${audit.overallScore}/100 (${t.grade} ${audit.grade})**
 
-## ${isDe ? "Zusammenfassung" : "Summary"}
+${websiteSummaryMd}## ${isDe ? "Zusammenfassung" : "Summary"}
 ${fixes.executiveSummary}
 
 ## ${t.scoresHeading}
@@ -441,13 +454,14 @@ ${buildPartnerBlockMd(partner, lang)}
       <div>
         <span class="brand-tag">${esc(t.techTag)}</span>
         <h1>${esc(businessTitle)}</h1>
-        <p class="meta">URL: ${esc(crawl.rootUrl)} · Provider: ${esc(crawl.provider)} · Pages: ${crawl.pages.length} · ${esc(dateStr)}</p>
+        <p class="meta">URL: ${esc(displayUrl)} · Provider: ${esc(crawl.provider)} · Pages: ${crawl.pages.length} · ${esc(dateStr)}</p>
       </div>
       <div class="score-box">
         <div class="score-big" style="color:${scoreColor(audit.overallScore)}">${audit.overallScore}/100</div>
         <div class="score-sub">${esc(t.grade)} ${esc(audit.grade)}</div>
       </div>
     </header>
+${websiteSummaryHtml}
 
     <h2>${esc(t.techSec1)}</h2>
     <table>
@@ -573,7 +587,7 @@ ${audit.securityAdvisories.length ? `
 </body>
 </html>`;
 
-  const technicianMarkdown = fixes.markdownReport + buildPartnerBlockMd(partner, lang);
+  const technicianMarkdown = websiteSummaryMd + fixes.markdownReport + buildPartnerBlockMd(partner, lang);
 
   return {
     ownerHtml,

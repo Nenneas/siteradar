@@ -137,7 +137,7 @@ function buildCtx(stored: StoredAudit, lang: AppLang, focus: AuditFocus[]): Ctx 
   return {
     isDe,
     url: r.url,
-    host: hostOf(r.url),
+    host: r.crawl?.researchMode === "no-website" ? r.crawl.inputLabel || hostOf(r.url) : hostOf(r.url),
     city: stored.city || r.city,
     businessName: stored.businessName || r.businessName || r.maps?.name || undefined,
     score: r.audit.overallScore,

@@ -643,3 +643,10 @@ input[type="text"]:focus, select:focus { outline: none; border-color: rgba(56, 1
   .history-preview { white-space: normal; }
   .settings-row { flex-direction: column; align-items: flex-start; }
 }
+
+/* Website summary card */
+.website-summary-card { border-left: 3px solid #38bdf8; padding: 16px 18px; }
+.website-summary-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.website-summary-head h2 { margin: 0; font-size: 1rem; letter-spacing: 0.01em; }
+.website-summary-text { margin: 0; color: #e2e8f0; font-size: 0.95rem; line-height: 1.55; }
+.input-hint { margin: 6px 2px 0; }

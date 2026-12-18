@@ -1,6 +1,8 @@
 import crypto from "crypto";
 import * as cheerio from "cheerio";
 import { logger } from "./logger";
+import { researchLeadsWithGrok } from "./grokResearch";
+import { expandLocation, lookupBusinessInOsm } from "./inputResolver";
 import {
   AppLang,
   DiscoveredLead,
@@ -339,7 +341,7 @@ async function geocodeLocation(location: string): Promise<{ lat: number; lon: nu
 
   for (const q of queries) {
     try {
-      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=at,de,ch&q=${encodeURIComponent(q)}`;
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=at,de,ch,cz,li&q=${encodeURIComponent(q)}`;
       const res = await fetch(url, {
         headers: {
           "User-Agent": "SiteRadar-Hackathon/1.0 (https://github.com/sme-audit-agent)",
@@ -671,6 +673,58 @@ export async function discoverAndAuditLeads(
       lang === "de"
         ? "Wiener Demo-Pool aktiv (alle Live-Provider lieferten keine Treffer) — Websites werden dennoch live geprüft."
         : "Vienna Demo Pool active (live providers returned no matches) — every website is still audited live.";
+  }
+
+  // Tier 5: Grok research fallback when Apify + Olostep + OSM found nothing (unusual queries / typos)
+  if (candidates.length === 0 && process.env.XAI_API_KEY?.trim()) {
+    onProgress?.(
+      lang === "de"
+        ? "Keine Treffer über Apify, Olostep & OpenStreetMap — Grok recherchiert Betriebe für „" + branch + "“ in „" + location + "“…"
+        : 'No matches via Apify, Olostep & OpenStreetMap — Grok is researching businesses for "' + branch + '" in "' + location + '"…'
+    );
+    const suggestions = await researchLeadsWithGrok(branch, location, limit);
+    for (const g of suggestions) {
+      let website = g.website || "";
+      if (!website) {
+        const osm = await lookupBusinessInOsm(g.name, g.address || location);
+        if (osm?.website) website = osm.website;
+      }
+      candidates.push({
+        name: g.name,
+        branch: g.branch || branch,
+        address: g.address || null,
+        phone: g.phone || null,
+        website: website || g.name,
+        rating: null,
+        reviewCount: null,
+        source: "grok-research",
+      });
+    }
+    if (candidates.length > 0) {
+      source = "grok-research";
+      sourceNote =
+        lang === "de"
+          ? "Grok-Recherche: Live-Provider fanden keine Treffer für „" + branch + "“ in „" + location + "“ — Betriebe aus Grok-Recherche (bitte Angaben prüfen)."
+          : 'Grok research: live providers found no matches for "' + branch + '" in "' + location + '" — businesses from Grok research (please verify details).';
+      logger.info("leads", "Grok research fallback returned " + candidates.length + " candidate(s)");
+    }
+  }
+
+  // Tier 6: typo-tolerant retry — corrected location spelling via OpenStreetMap, then direct OSM business lookup
+  if (candidates.length === 0) {
+    const variants = expandLocation(location).filter((v) => v.toLowerCase() !== location.toLowerCase());
+    for (const v of variants) {
+      const osm = await discoverViaOpenStreetMap(v, branch, limit, onProgress, lang, radiusKm, customKeywords);
+      if (osm.candidates.length > 0) {
+        candidates = osm.candidates;
+        source = "openstreetmap";
+        sourceNote =
+          lang === "de"
+            ? "OpenStreetMap-Treffer für korrigierten Ort „" + v + "“ (Eingabe: „" + location + "“)."
+            : 'OpenStreetMap matches for corrected location "' + v + '" (input: "' + location + '").';
+        break;
+      }
+    }
   }
 
   // Honest empty result for non-Vienna locations — NEVER silently return Vienna!

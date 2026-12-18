@@ -73,8 +73,9 @@
         <form id="auditForm" class="search-form">
           <div class="search-bar-grid">
             <div class="input-group grow">
-              <label for="urlInput" data-i18n="urlLabel">Website-Adresse (URL)</label>
-              <input id="urlInput" type="text" placeholder="https://www.mfjs.at" required />
+              <label for="urlInput" data-i18n="urlLabel">Website-URL oder Firmenname</label>
+              <input id="urlInput" type="text" data-i18n-placeholder="urlPh" placeholder="Website-URL oder Firmenname (z.B. mfjs.at oder Café Central Wien)" autocomplete="off" spellcheck="false" required />
+              <p class="tiny-muted input-hint" data-i18n="urlHint">Tipp: Du kannst auch nur einen Firmennamen eingeben — SiteRadar sucht die Website automatisch.</p>
             </div>
             <div class="input-group">
               <label for="businessInput"><span data-i18n="bizLabel">Firmenname</span> <span class="opt" data-i18n="optional">(optional)</span></label>
@@ -146,7 +147,14 @@
 
       <div id="errorBanner" class="alert-error hidden"></div>
 
-      <div id="resultsArea" class="view-stack hidden">
+            <div id="resultsArea" class="view-stack hidden">
+        <section class="panel website-summary-card" id="websiteSummaryCard">
+          <div class="website-summary-head">
+            <h2 data-i18n="websiteSummaryTitle">Website-Zusammenfassung</h2>
+            <span id="auditModeBadge" class="badge badge-info hidden"></span>
+          </div>
+          <p id="websiteSummaryText" class="website-summary-text"></p>
+        </section>
         <section class="panel kpi-hero">
           <div class="score-column">
             <div id="scoreRing" class="score-ring">

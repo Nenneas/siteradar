@@ -40,6 +40,8 @@ export async function lookupGoogleMaps(params: {
   websiteUrl: string;
   manualMaps?: ManualMapsInput;
   demoFallback?: ManualMapsInput;
+  /** Demo mode: prefer the preset snapshot instead of a live (slow) Apify lookup. */
+  preferDemoFallback?: boolean;
 }): Promise<MapsListing> {
   const { businessName, city, websiteUrl, manualMaps, demoFallback } = params;
   const host = (() => {
@@ -67,6 +69,24 @@ export async function lookupGoogleMaps(params: {
       rating: manualMaps?.rating,
       reviewCount: manualMaps?.reviewCount,
       categories: manualMaps?.category ? [manualMaps.category] : undefined,
+    };
+  }
+
+  // 1b. Demo mode with a known preset snapshot: skip the live Apify call for a fast, stable demo
+  if (params.preferDemoFallback && hasManualData(demoFallback)) {
+    return {
+      status: "demo-mock",
+      provider: "demo-preset",
+      query,
+      note: "Demo mode — using preset Google Maps snapshot for a fast, stable NAP cross-check.",
+      name: demoFallback?.name,
+      address: demoFallback?.address,
+      phone: demoFallback?.phone,
+      hours: demoFallback?.hours,
+      website: demoFallback?.website,
+      rating: demoFallback?.rating,
+      reviewCount: demoFallback?.reviewCount,
+      categories: demoFallback?.category ? [demoFallback.category] : undefined,
     };
   }
 

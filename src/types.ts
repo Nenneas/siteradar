@@ -17,6 +17,8 @@ export interface PartnerFooter {
   phone?: string;
 }
 
+export type AuditFocus = "impressum" | "privacy" | "mobile" | "maps" | "cve" | "seo";
+
 export interface AuditRequest {
   url: string;
   businessName?: string;
@@ -24,6 +26,10 @@ export interface AuditRequest {
   manualMaps?: ManualMapsInput;
   partner?: PartnerFooter;
   lang?: AppLang;
+  /** Saved Settings focus tags — matching findings are prioritized & highlighted. */
+  focus?: AuditFocus[];
+  /** Demo mode: fast direct crawl + preset Google Maps snapshot (skips external provider calls). */
+  demoMode?: boolean;
 }
 
 export type PageRole = "home" | "impressum" | "datenschutz" | "kontakt" | "about" | "other";
@@ -196,8 +202,52 @@ export interface AgentStepEvent {
   durationMs?: number;
 }
 
+export type AgentActionId =
+  | "legal_fix"
+  | "legal_explain"
+  | "owner_pdf"
+  | "tech_fixes"
+  | "explain_cve"
+  | "maps_explain"
+  | "find_similar"
+  | "priority"
+  | "owner_email";
+
+export interface AgentAction {
+  id: AgentActionId;
+  label: string;
+  /** Chat prompt sent to the agent when the chip represents a question. */
+  prompt?: string;
+  city?: string;
+  branch?: string;
+}
+
+export interface AgentNarrationEvent {
+  phase: "crawl" | "maps" | "cve" | "score" | "fix" | "done" | "error";
+  status: "running" | "done" | "warn";
+  message: string;
+  timestamp: string;
+}
+
+export interface AgentChatRequest {
+  message: string;
+  lang?: AppLang;
+  auditId?: string;
+  auditContext?: Partial<FullAuditResponse> & { city?: string; businessName?: string };
+  focus?: AuditFocus[];
+}
+
+export interface AgentChatResponse {
+  reply: string;
+  suggestedActions: AgentAction[];
+  mode: "grok" | "fallback";
+  model?: string;
+  auditId?: string;
+}
+
 export interface FullAuditResponse {
   runId: string;
+  auditId?: string;
   auditedAt: string;
   lang: AppLang;
   url: string;
@@ -207,6 +257,13 @@ export interface FullAuditResponse {
   fixes: FixBundle;
   reports: DualReports;
   steps: AgentStepEvent[];
+  agentSummary?: string;
+  nextSteps?: AgentAction[];
+  focus?: AuditFocus[];
+  focusIssueIds?: string[];
+  city?: string;
+  businessName?: string;
+  demoMode?: boolean;
 }
 
 export interface DemoPreset {

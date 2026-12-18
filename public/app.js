@@ -9,6 +9,41 @@ let currentOutreachLead = null;
 let outreachLang = currentLang;
 const activeFilterPresets = new Set();
 
+// ---- Settings & History (localStorage only) ----
+const SETTINGS_KEY = "siteradar_settings";
+const HISTORY_KEY = "siteradar_history";
+const HISTORY_MAX = 30;
+const FOCUS_OPTIONS = [
+  { id: "impressum", de: "Impressum", en: "Impressum / Legal Notice" },
+  { id: "privacy", de: "DSGVO / Datenschutz", en: "GDPR / Privacy" },
+  { id: "mobile", de: "Mobil-Anrufe / Mobile CTA", en: "Mobile Calls / Mobile CTA" },
+  { id: "maps", de: "Google Maps NAP", en: "Google Maps NAP" },
+  { id: "cve", de: "Software-Veraltung & CVEs", en: "Outdated Software & CVEs" },
+  { id: "seo", de: "SEO & KI-Sichtbarkeit", en: "SEO & AI Visibility" },
+];
+function loadSettings() {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") || {}; } catch { s = {}; }
+  return {
+    focus: Array.isArray(s.focus) ? s.focus.filter((f) => FOCUS_OPTIONS.some((o) => o.id === f)) : [],
+    demoMode: Boolean(s.demoMode),
+  };
+}
+let settings = loadSettings();
+function saveSettings() {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch {}
+}
+let historyEntries = [];
+try { historyEntries = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]") || []; } catch { historyEntries = []; }
+if (!Array.isArray(historyEntries)) historyEntries = [];
+
+// ---- Agent chat state ----
+let agentThread = [];
+let agentAuditId = null;
+let agentBusy = false;
+let agentCollapsed = false;
+let activeAuditAbort = null;
+
 const $ = (id) => document.getElementById(id);
 
 const FILTER_PRESETS = [
@@ -25,6 +60,8 @@ const I18N = {
     debugLogs: "Debug-Log",
     tabAudit: "Website prüfen",
     tabLeads: "Kunden finden",
+    tabHistory: "Verlauf",
+    tabSettings: "Einstellungen",
     auditHeroTitle: "Website in Sekunden auf Kunden- & Rechts-Lücken prüfen",
     auditHeroSub: "Live-Check für Impressum, DSGVO, Google Maps, KI-Sichtbarkeit, Mobilfreundlichkeit & passive Sicherheits-Updates.",
     demoLabel: "Live-Demo:",
@@ -131,12 +168,79 @@ const I18N = {
     secOk: "Keine CVEs",
     secFound: (n) => `${n} Hinweis(e)`,
     filterSummary: (m, total) => `${m} von ${total} Betrieben passen zu deinen Such-Präferenzen.`,
+    agentTitle: "SiteRadar Agent",
+    agentIdle: "Bereit",
+    agentRunning: "Arbeitet live…",
+    agentDone: "Fertig — frag mich etwas",
+    agentCollapse: "Einklappen",
+    agentExpand: "Ausklappen",
+    agentOpen: "SiteRadar Agent öffnen",
+    agentWorking: "Agent arbeitet…",
+    agentThinking: "Agent denkt nach…",
+    agentInputPh: "Frag den Agenten, z. B. „Was ist der wichtigste Fix zuerst?“",
+    agentSend: "Senden",
+    agentWelcome: "Hallo! Ich bin dein SiteRadar Agent. Starte eine Website-Prüfung — ich erkläre dir live jeden Schritt und schlage danach die nächsten Schritte vor.",
+    agentNextSteps: "Meine Vorschläge für die nächsten Schritte:",
+    agentError: "Der Agent konnte gerade nicht antworten.",
+    agentLegalOpened: "Ich habe die Code-Fixes mit der Rechts-Checkliste geöffnet. Dort siehst du genau, welche Pflichtangaben fehlen und was ergänzt werden muss.",
+    agentPdfOpened: "Ich öffne den Inhaber-Report in der Druckansicht. Im Druckdialog einfach „Als PDF speichern“ wählen.",
+    agentFixesOpened: "Hier sind die fertigen Techniker-Fixes zum Kopieren.",
+    agentLeadsOpened: (c) => c ? "Ich habe den Kundenfinder für " + c + " vorbereitet. Klicke auf „Betriebe finden“." : "Ich habe den Kundenfinder geöffnet.",
+    modeGrok: "Grok",
+    modeFallback: "SiteRadar Engine",
+    focusBadge: "Fokus",
+    activeFocusLbl: "Aktiver Fokus:",
+    historyTitle: "Verlauf",
+    historySub: "Alle Website-Prüfungen und Kundensuchen dieses Browsers — ein Klick öffnet das gespeicherte Ergebnis samt Agent-Chat, ohne neue API-Aufrufe.",
+    clearHistoryBtn: "Gesamten Verlauf löschen",
+    clearHistoryConfirm: "Gesamten Verlauf wirklich löschen?",
+    historyEmpty: "Noch kein Verlauf. Starte eine Website-Prüfung oder Kundensuche.",
+    historyAudit: "Website-Prüfung",
+    historyLeads: "Kundensuche",
+    alreadyChecked: "bereits geprüft",
+    alreadySearched: "bereits gesucht",
+    openFromHistory: "Aus Verlauf öffnen",
+    deleteEntry: "Eintrag löschen",
+    restoredNote: "Aus dem Verlauf geladen (ohne neue API-Aufrufe).",
+    entriesWord: "Einträge",
+    problemsWord: "Probleme",
+    businessesWord: "Betriebe",
+    avgScoreWord: "Ø Score",
+    settingsTitle: "Einstellungen",
+    settingsSub: "Tool-Status, Such- & Audit-Fokus und allgemeine Optionen. Alles wird nur lokal in diesem Browser gespeichert.",
+    toolStatusTitle: "Tool-Status",
+    toolStatusSub: "Prüft, ob die API-Keys gesetzt sind. Schlüsselwerte werden nie angezeigt oder übertragen.",
+    checkStatusBtn: "Status prüfen",
+    checkingStatus: "Prüfe…",
+    configuredLbl: "Konfiguriert",
+    missingLbl: "Fehlt",
+    validLbl: "gültig",
+    invalidLbl: "ungültig",
+    unknownLbl: "nicht prüfbar",
+    modelLbl: "Modell",
+    toolGrokDesc: "KI-Zusammenfassung, Fixes & Agent-Chat (ohne Key: SiteRadar-Fallback)",
+    toolApifyDesc: "Live Google-Maps-Abgleich & Crawler",
+    toolOlostepDesc: "Crawler-Anbieter",
+    toolOsmDesc: "Kostenlose Live-Kundensuche (immer aktiv)",
+    toolLangfuseDesc: "Optionales Tracing",
+    statusCheckedAt: "Zuletzt geprüft:",
+    statusFailed: "Status konnte nicht geladen werden.",
+    focusTitle: "Such- & Audit-Fokus",
+    focusSub: "Ausgewählte Themen werden bei Audits priorisiert & hervorgehoben, steuern die nächsten Schritte des Agenten und filtern Kundensuchen.",
+    generalTitle: "Allgemein",
+    langSettingLbl: "Sprache",
+    langSettingSub: "Synchron mit dem DE | EN Umschalter oben.",
+    demoModeLbl: "Demo-Modus",
+    demoModeSub: "Schneller, stabiler Demo-Ablauf: direkter Crawl und gespeicherter Google-Maps-Demo-Eintrag statt externer Anbieter-Aufrufe.",
+    settingsSaved: "Änderungen werden automatisch gespeichert.",
   },
   en: {
     subtitle: "Local Website Intelligence & Fix Agent",
     debugLogs: "Debug Log",
     tabAudit: "Audit Website",
     tabLeads: "Find Leads",
+    tabHistory: "History",
+    tabSettings: "Settings",
     auditHeroTitle: "Audit any local business website in seconds",
     auditHeroSub: "Live check for DACH legal compliance, Google Maps match, AI search readiness, mobile usability & passive security updates.",
     demoLabel: "Live Demo:",
@@ -243,6 +347,71 @@ const I18N = {
     secOk: "No CVEs",
     secFound: (n) => `${n} advisory(ies)`,
     filterSummary: (m, total) => `${m} of ${total} audited businesses match your search preferences.`,
+    agentTitle: "SiteRadar Agent",
+    agentIdle: "Ready",
+    agentRunning: "Working live…",
+    agentDone: "Done — ask me anything",
+    agentCollapse: "Collapse",
+    agentExpand: "Expand",
+    agentOpen: "Open SiteRadar Agent",
+    agentWorking: "Agent is working…",
+    agentThinking: "Agent is thinking…",
+    agentInputPh: "Ask the agent, e.g. “What is the most important fix first?”",
+    agentSend: "Send",
+    agentWelcome: "Hi! I'm your SiteRadar Agent. Start a website audit — I'll explain every step live and then suggest next steps.",
+    agentNextSteps: "My suggestions for next steps:",
+    agentError: "The agent could not reply right now.",
+    agentLegalOpened: "I opened the Code Fixes with the legal checklist. There you can see exactly which required details are missing and what to add.",
+    agentPdfOpened: "Opening the Owner Report in print view. In the print dialog choose “Save as PDF”.",
+    agentFixesOpened: "Here are the copy-ready technician fixes.",
+    agentLeadsOpened: (c) => c ? "I prepared the Lead Finder for " + c + ". Click “Find & Audit Leads”." : "I opened the Lead Finder.",
+    modeGrok: "Grok",
+    modeFallback: "SiteRadar Engine",
+    focusBadge: "Focus",
+    activeFocusLbl: "Active focus:",
+    historyTitle: "History",
+    historySub: "All website audits and lead searches in this browser — one click reopens the saved result including its Agent Chat, without new API calls.",
+    clearHistoryBtn: "Clear all history",
+    clearHistoryConfirm: "Really clear the entire history?",
+    historyEmpty: "No history yet. Start a website audit or lead search.",
+    historyAudit: "Website Audit",
+    historyLeads: "Lead Search",
+    alreadyChecked: "already checked",
+    alreadySearched: "already searched",
+    openFromHistory: "Open from history",
+    deleteEntry: "Delete entry",
+    restoredNote: "Loaded from history (no new API calls).",
+    entriesWord: "entries",
+    problemsWord: "issues",
+    businessesWord: "businesses",
+    avgScoreWord: "avg score",
+    settingsTitle: "Settings",
+    settingsSub: "Tool status, search & audit focus and general options. Everything is stored locally in this browser only.",
+    toolStatusTitle: "Tool Status",
+    toolStatusSub: "Checks whether the API keys are set. Key values are never displayed or transmitted.",
+    checkStatusBtn: "Check status",
+    checkingStatus: "Checking…",
+    configuredLbl: "Configured",
+    missingLbl: "Missing",
+    validLbl: "valid",
+    invalidLbl: "invalid",
+    unknownLbl: "not verifiable",
+    modelLbl: "Model",
+    toolGrokDesc: "AI summary, fixes & Agent Chat (without key: SiteRadar fallback)",
+    toolApifyDesc: "Live Google Maps match & crawler",
+    toolOlostepDesc: "Crawler provider",
+    toolOsmDesc: "Free live lead discovery (always on)",
+    toolLangfuseDesc: "Optional tracing",
+    statusCheckedAt: "Last checked:",
+    statusFailed: "Could not load status.",
+    focusTitle: "Search & Audit Focus",
+    focusSub: "Selected topics are prioritized & highlighted in audits, drive the agent's next steps, and filter lead searches.",
+    generalTitle: "General",
+    langSettingLbl: "Language",
+    langSettingSub: "Synced with the DE | EN toggle above.",
+    demoModeLbl: "Demo Mode",
+    demoModeSub: "Fast, stable demo flow: direct crawl and preset Google Maps snapshot instead of external provider calls.",
+    settingsSaved: "Changes are saved automatically.",
   },
 };
 
@@ -295,14 +464,25 @@ function setLanguage(lang) {
   currentLang = lang === "en" ? "en" : "de";
   localStorage.setItem("siteradar_lang", currentLang);
   applyUiLanguage();
+  renderSettings();
+  renderHistory();
+  renderAgentThread();
+  updateAuditHistoryHint();
+  updateLeadHistoryHint();
 }
 
 function switchMode(mode) {
-  const isAudit = mode === "audit";
-  $("modeAuditBtn").classList.toggle("active", isAudit);
-  $("modeLeadsBtn").classList.toggle("active", !isAudit);
-  $("auditModeView").classList.toggle("hidden", !isAudit);
-  $("leadsModeView").classList.toggle("hidden", isAudit);
+  const views = { audit: "auditModeView", leads: "leadsModeView", history: "historyModeView", settings: "settingsModeView" };
+  const btns = { audit: "modeAuditBtn", leads: "modeLeadsBtn", history: "modeHistoryBtn", settings: "modeSettingsBtn" };
+  if (!views[mode]) mode = "audit";
+  for (const k of Object.keys(views)) {
+    $(btns[k]).classList.toggle("active", k === mode);
+    $(views[k]).classList.toggle("hidden", k !== mode);
+  }
+  if (mode === "history") renderHistory();
+  if (mode === "settings") { renderSettings(); void loadToolStatus(false); }
+  if (mode === "audit") updateAuditHistoryHint();
+  if (mode === "leads") updateLeadHistoryHint();
 }
 
 function switchAuditSubTab(subtab) {
@@ -316,6 +496,10 @@ function switchAuditSubTab(subtab) {
 
 async function init() {
   applyUiLanguage();
+  renderSettings();
+  renderAgentThread();
+  updateAuditHistoryHint();
+  updateLeadHistoryHint();
   try {
     const [healthRes, presetRes] = await Promise.all([
       fetch("/api/health").then((r) => r.json()),
@@ -393,6 +577,12 @@ function collectLeadPreferences() {
       }
     }
   }
+  const focusMap = { impressum: ["impressum"], privacy: ["privacy"], mobile: ["tel", "mobile"], maps: ["maps"] };
+  for (const f of settings.focus) {
+    for (const m of focusMap[f] || []) {
+      if (!prefs.mustHaveIssues.includes(m)) prefs.mustHaveIssues.push(m);
+    }
+  }
   if (!prefs.mustHaveIssues.length) delete prefs.mustHaveIssues;
   return prefs;
 }
@@ -408,10 +598,48 @@ function appendStep(listEl, step) {
   listEl.appendChild(li);
 }
 
+async function readSseStream(response, handlers) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  const dispatch = (block) => {
+    let event = "message";
+    const dataLines = [];
+    for (const raw of block.split("\n")) {
+      const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+    }
+    if (!dataLines.length) return;
+    let data;
+    try { data = JSON.parse(dataLines.join("\n")); } catch { return; }
+    if (handlers[event]) handlers[event](data);
+  };
+  const sep = () => {
+    const i1 = buf.indexOf("\n\n");
+    const i2 = buf.indexOf("\r\n\r\n");
+    if (i1 === -1) return i2 === -1 ? null : [i2, 4];
+    if (i2 === -1 || i1 <= i2) return [i1, 2];
+    return [i2, 4];
+  };
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let hit;
+    while ((hit = sep())) {
+      dispatch(buf.slice(0, hit[0]));
+      buf = buf.slice(hit[0] + hit[1]);
+    }
+  }
+  if (buf.trim()) dispatch(buf);
+}
+
 function startAudit() {
   const url = $("urlInput").value.trim();
   if (!url) return;
   if (activeEventSource) { activeEventSource.close(); activeEventSource = null; }
+  if (activeAuditAbort) { activeAuditAbort.abort(); activeAuditAbort = null; }
 
   $("errorBanner").classList.add("hidden");
   $("resultsArea").classList.add("hidden");
@@ -421,38 +649,75 @@ function startAudit() {
   $("runStatusBadge").className = "badge badge-info";
   $("runBtn").disabled = true;
 
-  const params = new URLSearchParams({ url, lang: currentLang });
   const biz = $("businessInput").value.trim();
   const city = $("cityInput").value.trim();
-  if (biz) params.set("businessName", biz);
-  if (city) params.set("city", city);
   const manual = collectManualMaps();
-  if (manual) params.set("manualMaps", JSON.stringify(manual));
+  const body = { url, lang: currentLang, focus: settings.focus, demoMode: settings.demoMode };
+  if (biz) body.businessName = biz;
+  if (city) body.city = city;
+  if (manual) body.manualMaps = manual;
 
-  const es = new EventSource(`/api/audit/stream?${params.toString()}`);
-  activeEventSource = es;
+  resetAgentThread();
+  showAgentPanel();
+  setAgentStatus("running");
+  setAgentTyping(true, t("agentWorking"));
 
-  es.addEventListener("step", (ev) => appendStep($("stepFeed"), JSON.parse(ev.data)));
-  es.addEventListener("result", (ev) => {
-    latestResult = JSON.parse(ev.data);
-    es.close();
-    activeEventSource = null;
-    $("runBtn").disabled = false;
-    $("runStatusBadge").textContent = t("done");
-    $("runStatusBadge").className = "badge badge-green";
-    renderResult(latestResult);
-  });
-  es.addEventListener("error", (ev) => {
-    let msg = currentLang === "de" ? "Prüfung fehlgeschlagen. Website erreichbar?" : "Audit failed. Check if the URL is reachable.";
-    if (ev.data) { try { msg = JSON.parse(ev.data).error || msg; } catch {} }
-    es.close();
-    activeEventSource = null;
+  const fail = (msg) => {
     $("runBtn").disabled = false;
     $("runStatusBadge").textContent = "Error";
     $("runStatusBadge").className = "badge badge-red";
     $("errorBanner").textContent = msg;
     $("errorBanner").classList.remove("hidden");
-  });
+    setAgentTyping(false);
+    setAgentStatus("idle");
+    pushAgentMessage({ role: "agent", kind: "error", text: msg });
+  };
+
+  const controller = new AbortController();
+  activeAuditAbort = controller;
+  let gotResult = false;
+  let streamError = null;
+
+  (async () => {
+    try {
+      const res = await fetch("/api/audit/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+      if (!res.ok || !res.body) {
+        let msg = "";
+        try { msg = (await res.json()).error || ""; } catch {}
+        throw new Error(msg || `HTTP ${res.status}`);
+      }
+      await readSseStream(res, {
+        step: (step) => appendStep($("stepFeed"), step),
+        narration: (n) => {
+          pushAgentMessage({ role: "agent", kind: "narration", status: n.status, text: n.message, timestamp: n.timestamp });
+        },
+        result: (data) => {
+          gotResult = true;
+          latestResult = data;
+          $("runBtn").disabled = false;
+          $("runStatusBadge").textContent = t("done");
+          $("runStatusBadge").className = "badge badge-green";
+          renderResult(latestResult);
+          finishAgentForResult(latestResult);
+          saveAuditToHistory(latestResult, { url, businessName: biz, city });
+        },
+        error: (data) => { streamError = data?.error || null; },
+      });
+      if (!gotResult) {
+        fail(streamError || (currentLang === "de" ? "Prüfung fehlgeschlagen. Website erreichbar?" : "Audit failed. Check if the URL is reachable."));
+      }
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      if (!gotResult) fail((err && err.message && !/^HTTP|^Failed to fetch/.test(err.message)) ? err.message : (currentLang === "de" ? "Prüfung fehlgeschlagen. Website erreichbar?" : "Audit failed. Check if the URL is reachable."));
+    } finally {
+      if (activeAuditAbort === controller) activeAuditAbort = null;
+    }
+  })();
 }
 
 function barClass(score) {
@@ -495,16 +760,20 @@ function renderIssues() {
     $("issuesList").innerHTML = `<p class="muted">${esc(t("noIssues"))}</p>`;
     return;
   }
+  const focusIds = latestResult.focusIssueIds || [];
+  const focusActive = (latestResult.focus || []).length > 0;
   $("issuesList").innerHTML = issues
     .map((iss) => {
       const title = showTech ? iss.title : iss.ownerTitle || iss.title;
       const exp = showTech ? iss.explanation : iss.ownerExplanation || iss.explanation;
+      const isFocus = focusActive && (focusIds.includes(iss.id) || (latestResult.focus || []).some((f) => focusMatchesIssue(iss, f)));
       return `
-        <div class="issue-item sev-${esc(iss.severity)}">
+        <div class="issue-item sev-${esc(iss.severity)}${isFocus ? " focus-hit" : ""}">
           <div class="issue-head">
             <span class="sev-tag">${esc(iss.severity)}</span>
-            <span class="issue-title">${esc(title)}</span>
-          </div>
+          <span class="issue-title">${esc(title)}</span>
+          ${isFocus ? `<span class="focus-tag">${esc(t("focusBadge"))}</span>` : ""}
+        </div>
           <p class="issue-exp">${esc(exp)}</p>
           ${showTech ? `<p class="issue-impact"><strong>Impact:</strong> ${esc(iss.impact)}</p>` : ""}
         </div>`;
@@ -678,6 +947,7 @@ function startLeadDiscovery() {
       durationMs: latestLeadsResponse.durationMs,
     });
     renderLeads(latestLeadsResponse);
+    saveLeadsToHistory(latestLeadsResponse, { location, branch });
   });
   es.addEventListener("error", (ev) => {
     let msg = currentLang === "de" ? "Kundensuche fehlgeschlagen." : "Lead discovery failed.";
@@ -817,6 +1087,74 @@ $("langDeBtn").addEventListener("click", () => setLanguage("de"));
 $("langEnBtn").addEventListener("click", () => setLanguage("en"));
 $("modeAuditBtn").addEventListener("click", () => switchMode("audit"));
 $("modeLeadsBtn").addEventListener("click", () => switchMode("leads"));
+$("modeHistoryBtn").addEventListener("click", () => switchMode("history"));
+$("modeSettingsBtn").addEventListener("click", () => switchMode("settings"));
+
+// Agent chat
+$("agentToggleBtn").addEventListener("click", () => setAgentCollapsed(!agentCollapsed));
+$("agentReopenBtn").addEventListener("click", () => { agentCollapsed = false; showAgentPanel(); });
+$("agentChatForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = $("agentChatInput").value;
+  $("agentChatInput").value = "";
+  void sendAgentMessage(v);
+});
+$("agentActions").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-agent-action]");
+  if (!btn) return;
+  const actions = $("agentActions")._actions || [];
+  handleAgentAction(actions[Number(btn.dataset.agentAction)]);
+  updateHistoryAgentThread();
+});
+
+// History
+$("historyList").addEventListener("click", (e) => {
+  const del = e.target.closest("[data-history-delete]");
+  if (del) {
+    historyEntries = historyEntries.filter((x) => x.id !== del.dataset.historyDelete);
+    persistHistory();
+    renderHistory();
+    updateAuditHistoryHint();
+    updateLeadHistoryHint();
+    return;
+  }
+  const open = e.target.closest("[data-history-open]");
+  if (open) openHistoryEntry(open.dataset.historyOpen);
+});
+$("historyList").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  const open = e.target.closest("[data-history-open]");
+  if (open && !e.target.closest("[data-history-delete]")) openHistoryEntry(open.dataset.historyOpen);
+});
+$("clearHistoryBtn").addEventListener("click", () => {
+  if (!historyEntries.length || !confirm(t("clearHistoryConfirm"))) return;
+  historyEntries = [];
+  persistHistory();
+  renderHistory();
+  updateAuditHistoryHint();
+  updateLeadHistoryHint();
+});
+document.addEventListener("click", (e) => {
+  const open = e.target.closest(".history-hint [data-history-open]");
+  if (open) openHistoryEntry(open.dataset.historyOpen);
+});
+$("urlInput").addEventListener("input", updateAuditHistoryHint);
+$("leadLocationInput").addEventListener("input", updateLeadHistoryHint);
+$("leadBranchInput").addEventListener("input", updateLeadHistoryHint);
+
+// Settings
+$("focusOptions").addEventListener("change", (e) => {
+  const cb = e.target.closest("[data-focus]");
+  if (!cb) return;
+  const f = cb.dataset.focus;
+  settings.focus = cb.checked ? [...settings.focus.filter((x) => x !== f), f] : settings.focus.filter((x) => x !== f);
+  saveSettings();
+  renderSettings();
+});
+$("demoModeToggle").addEventListener("change", (e) => { settings.demoMode = e.target.checked; saveSettings(); });
+$("settingsLangDe").addEventListener("click", () => setLanguage("de"));
+$("settingsLangEn").addEventListener("click", () => setLanguage("en"));
+$("checkStatusBtn").addEventListener("click", () => void loadToolStatus(true));
 $("auditSubTabs").addEventListener("click", (e) => { const btn = e.target.closest("[data-subtab]"); if (btn) switchAuditSubTab(btn.dataset.subtab); });
 $("auditForm").addEventListener("submit", (e) => { e.preventDefault(); startAudit(); });
 $("leadsForm").addEventListener("submit", (e) => { e.preventDefault(); startLeadDiscovery(); });
@@ -865,6 +1203,8 @@ $("leadsGrid").addEventListener("click", (e) => {
       switchMode("audit");
       switchAuditSubTab("overview");
       renderResult(lead.fullAudit);
+      resetAgentThread();
+      finishAgentForResult(lead.fullAudit);
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
     return;
@@ -886,5 +1226,497 @@ $("openLogsBtn").addEventListener("click", () => { $("logsModal").classList.remo
 $("refreshLogsBtn").addEventListener("click", () => void loadDebugLogs());
 $("copyLogsBtn").addEventListener("click", () => void copyText($("debugLogsPre").textContent, $("copyLogsBtn")));
 document.addEventListener("click", (e) => { const c = e.target.closest("[data-close]"); if (c) $(c.dataset.close).classList.add("hidden"); });
+
+
+// =====================================================================
+// SiteRadar Agent Chat
+// =====================================================================
+
+function fmtTime(iso) {
+  const d = iso ? new Date(iso) : new Date();
+  return d.toLocaleTimeString(currentLang === "de" ? "de-AT" : "en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function showAgentPanel() {
+  $("agentPanel").classList.remove("hidden");
+  $("agentReopenBtn").classList.add("hidden");
+  setAgentCollapsed(agentCollapsed);
+}
+
+function setAgentCollapsed(collapsed) {
+  agentCollapsed = collapsed;
+  $("agentBody").classList.toggle("hidden", collapsed);
+  $("agentPanel").classList.toggle("collapsed", collapsed);
+  $("agentToggleBtn").textContent = collapsed ? t("agentExpand") : t("agentCollapse");
+  $("agentToggleBtn").setAttribute("aria-expanded", String(!collapsed));
+}
+
+function setAgentStatus(state) {
+  const el = $("agentStatusText");
+  el.textContent = state === "running" ? t("agentRunning") : state === "done" ? t("agentDone") : t("agentIdle");
+  el.className = "agent-status " + state;
+}
+
+function setAgentTyping(on, text) {
+  $("agentTyping").classList.toggle("hidden", !on);
+  if (text) $("agentTypingText").textContent = text;
+  if (on) scrollAgent();
+}
+
+function scrollAgent() {
+  const box = $("agentMessages");
+  box.scrollTop = box.scrollHeight;
+}
+
+function resetAgentThread() {
+  agentThread = [];
+  agentAuditId = null;
+  $("agentActions").classList.add("hidden");
+  $("agentActions").innerHTML = "";
+  $("agentModeBadge").classList.add("hidden");
+  renderAgentThread();
+}
+
+function pushAgentMessage(msg) {
+  agentThread.push({ timestamp: new Date().toISOString(), ...msg });
+  renderAgentThread();
+}
+
+function renderAgentActions(actions) {
+  const box = $("agentActions");
+  if (!actions || !actions.length) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+  box.classList.remove("hidden");
+  box.innerHTML = actions
+    .map((a, i) => '<button type="button" class="agent-chip" data-agent-action="' + i + '">' + esc(a.label) + "</button>")
+    .join("");
+  box.dataset.count = String(actions.length);
+  box._actions = actions;
+}
+
+function renderAgentThread() {
+  const box = $("agentMessages");
+  if (!box) return;
+  if (!agentThread.length) {
+    box.innerHTML = '<div class="agent-msg agent"><div class="agent-bubble">' + esc(t("agentWelcome")) + "</div></div>";
+    return;
+  }
+  box.innerHTML = agentThread
+    .map((m) => {
+      const who = m.role === "user" ? "user" : "agent";
+      const cls = [who, m.kind === "narration" ? "narration" : "", m.kind === "summary" ? "summary" : "", m.kind === "error" ? "error" : "", m.status === "warn" ? "warn" : ""].filter(Boolean).join(" ");
+      const icon = m.kind === "narration" ? '<span class="narr-dot ' + esc(m.status || "done") + '"></span>' : "";
+      return '<div class="agent-msg ' + cls + '"><div class="agent-bubble">' + icon + '<span class="agent-text">' + esc(m.text) + "</span>" +
+        '<span class="agent-time">' + esc(fmtTime(m.timestamp)) + (m.mode ? " · " + esc(m.mode === "grok" ? t("modeGrok") : t("modeFallback")) : "") + "</span></div></div>";
+    })
+    .join("");
+  scrollAgent();
+}
+
+function finishAgentForResult(result, restored) {
+  agentAuditId = result.auditId || result.runId || null;
+  setAgentTyping(false);
+  setAgentStatus("done");
+  if (restored) pushAgentMessage({ role: "agent", kind: "narration", status: "done", text: t("restoredNote") });
+  const summary = result.agentSummary || (result.fixes && result.fixes.executiveSummary) || "";
+  pushAgentMessage({ role: "agent", kind: "summary", text: summary + "\n\n" + t("agentNextSteps") });
+  renderAgentActions(result.nextSteps || []);
+  showAgentPanel();
+}
+
+async function sendAgentMessage(message) {
+  const text = String(message || "").trim();
+  if (!text || agentBusy) return;
+  showAgentPanel();
+  pushAgentMessage({ role: "user", text });
+  agentBusy = true;
+  $("agentSendBtn").disabled = true;
+  setAgentTyping(true, t("agentThinking"));
+  try {
+    const payload = { message: text, lang: currentLang, focus: settings.focus };
+    if (agentAuditId) payload.auditId = agentAuditId;
+    if (latestResult) {
+      payload.auditContext = {
+        runId: latestResult.runId,
+        url: latestResult.url,
+        lang: latestResult.lang,
+        crawl: { rootUrl: latestResult.crawl.rootUrl, pages: [], provider: latestResult.crawl.provider },
+        maps: latestResult.maps,
+        audit: latestResult.audit,
+        fixes: latestResult.fixes,
+        city: latestResult.city,
+        businessName: latestResult.businessName,
+        focus: latestResult.focus,
+      };
+    }
+    const res = await fetch("/api/agent/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    pushAgentMessage({ role: "agent", kind: "reply", text: data.reply || "", mode: data.mode });
+    if (data.auditId) agentAuditId = data.auditId;
+    if (data.suggestedActions && data.suggestedActions.length) renderAgentActions(data.suggestedActions);
+    const badge = $("agentModeBadge");
+    badge.textContent = data.mode === "grok" ? t("modeGrok") + (data.model ? " · " + data.model : "") : t("modeFallback");
+    badge.className = "badge " + (data.mode === "grok" ? "badge-indigo" : "");
+  } catch {
+    pushAgentMessage({ role: "agent", kind: "error", text: t("agentError") });
+  } finally {
+    agentBusy = false;
+    $("agentSendBtn").disabled = false;
+    setAgentTyping(false);
+    updateHistoryAgentThread();
+  }
+}
+
+function openLegalFixes() {
+  switchAuditSubTab("fixes");
+  activePatchTab = "dach";
+  document.querySelectorAll("#patchTabs .pill-tab").forEach((tEl) => tEl.classList.toggle("active", tEl.dataset.tab === "dach"));
+  renderActivePatch();
+  $("subtab-fixes").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function printOwnerReport() {
+  const r = await getFreshReports();
+  if (r) openPrintableHtml(r.ownerHtml);
+}
+
+function handleAgentAction(action) {
+  if (!action) return;
+  switch (action.id) {
+    case "legal_fix":
+      openLegalFixes();
+      pushAgentMessage({ role: "agent", kind: "reply", text: t("agentLegalOpened") });
+      void sendAgentMessage(currentLang === "de" ? "Welche Pflichtangaben fehlen im Impressum?" : "Which legal details are missing in the Impressum?");
+      return;
+    case "owner_pdf":
+      pushAgentMessage({ role: "agent", kind: "reply", text: t("agentPdfOpened") });
+      void printOwnerReport();
+      return;
+    case "tech_fixes":
+      switchAuditSubTab("fixes");
+      $("subtab-fixes").scrollIntoView({ behavior: "smooth", block: "start" });
+      pushAgentMessage({ role: "agent", kind: "reply", text: t("agentFixesOpened") });
+      return;
+    case "find_similar": {
+      switchMode("leads");
+      if (action.city) $("leadLocationInput").value = action.city;
+      else if (latestResult && latestResult.city) $("leadLocationInput").value = latestResult.city;
+      updateLeadHistoryHint();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    default:
+      void sendAgentMessage(action.prompt || action.label);
+  }
+}
+
+// =====================================================================
+// History (localStorage)
+// =====================================================================
+
+function persistHistory() {
+  historyEntries = historyEntries.slice(0, HISTORY_MAX);
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(historyEntries));
+      return;
+    } catch {
+      // Quota exceeded: drop cached lead full audits first, then oldest entries
+      const withFull = historyEntries.find((e) => e.type === "leads" && e.result && (e.result.allLeads || []).some((l) => l.fullAudit));
+      if (withFull) {
+        (withFull.result.allLeads || []).forEach((l) => { delete l.fullAudit; });
+        (withFull.result.leads || []).forEach((l) => { delete l.fullAudit; });
+      } else if (historyEntries.length > 1) {
+        historyEntries.pop();
+      } else {
+        return;
+      }
+    }
+  }
+}
+
+function normUrlKey(u) {
+  return String(u || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
+}
+
+function normTextKey(s) {
+  return String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function issueLabel(i) {
+  return currentLang === "de" ? i.ownerTitle || i.title : i.title;
+}
+
+function saveAuditToHistory(result, meta) {
+  const issues = result.audit.issues || [];
+  const entry = {
+    id: "a_" + (result.runId || Date.now()),
+    type: "audit",
+    timestamp: new Date().toISOString(),
+    url: result.url || meta.url,
+    businessName: meta.businessName || result.businessName || "",
+    city: meta.city || result.city || "",
+    score: result.audit.overallScore,
+    grade: result.audit.grade,
+    issueCount: issues.length,
+    topIssues: issues.slice(0, 3).map((i) => ({ de: i.ownerTitle || i.title, en: i.title })),
+    result,
+    agentThread: agentThread.slice(),
+  };
+  historyEntries = [entry, ...historyEntries.filter((e) => e.id !== entry.id)];
+  persistHistory();
+  updateAuditHistoryHint();
+}
+
+function saveLeadsToHistory(data, meta) {
+  const list = data.leads || [];
+  const avg = list.length ? Math.round(list.reduce((s, l) => s + (l.overallScore || 0), 0) / list.length) : null;
+  const entry = {
+    id: "l_" + (data.runId || Date.now()),
+    type: "leads",
+    timestamp: new Date().toISOString(),
+    location: meta.location,
+    branch: meta.branch,
+    score: avg,
+    leadCount: list.length,
+    totalAudited: data.totalAudited,
+    source: data.source,
+    result: data,
+  };
+  historyEntries = [entry, ...historyEntries.filter((e) => e.id !== entry.id)];
+  persistHistory();
+  updateLeadHistoryHint();
+}
+
+function updateHistoryAgentThread() {
+  if (!latestResult) return;
+  const id = "a_" + latestResult.runId;
+  const e = historyEntries.find((x) => x.id === id);
+  if (e) {
+    e.agentThread = agentThread.slice();
+    persistHistory();
+  }
+}
+
+function fmtHistoryTime(iso) {
+  const d = new Date(iso);
+  const locale = currentLang === "de" ? "de-AT" : "en-GB";
+  const today = new Date();
+  const sameDay = d.toDateString() === today.toDateString();
+  const time = d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  return sameDay ? time : d.toLocaleDateString(locale, { day: "2-digit", month: "2-digit" }) + " " + time;
+}
+
+function hostOf(u) {
+  try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u || ""; }
+}
+
+function historyPreview(e) {
+  if (e.type === "audit") {
+    const tops = (e.topIssues || []).map((x) => x[currentLang] || x.de).filter(Boolean);
+    return "Score " + e.score + "/100 · " + e.issueCount + " " + t("problemsWord") + (tops.length ? ": " + tops.join(", ") : "");
+  }
+  return e.leadCount + " " + t("businessesWord") + " · " + e.branch + " · " + e.location + (e.score !== null && e.score !== undefined ? " · " + t("avgScoreWord") + " " + e.score + "/100" : "");
+}
+
+function historyTitle(e) {
+  if (e.type === "audit") return (e.businessName ? e.businessName + " · " : "") + hostOf(e.url) + (e.city ? " · " + e.city : "");
+  return e.branch + " · " + e.location;
+}
+
+function renderHistory() {
+  const list = $("historyList");
+  if (!list) return;
+  const sorted = [...historyEntries].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+  $("historyCountBadge").textContent = sorted.length + " " + t("entriesWord");
+  $("historyEmpty").classList.toggle("hidden", sorted.length > 0);
+  $("clearHistoryBtn").disabled = !sorted.length;
+  list.innerHTML = sorted
+    .map((e) => {
+      const isAudit = e.type === "audit";
+      const scoreCls = e.score === null || e.score === undefined ? "" : e.score < 60 ? "lead-score-hot" : e.score < 78 ? "lead-score-warm" : "lead-score-good";
+      return '<div class="history-thread" role="listitem" data-history-open="' + esc(e.id) + '" tabindex="0">' +
+        '<div class="history-avatar ' + (isAudit ? "audit" : "leads") + '" aria-hidden="true">' + (isAudit ? "◎" : "⌕") + "</div>" +
+        '<div class="history-main">' +
+          '<div class="history-top"><span class="history-title">' + esc(historyTitle(e)) + '</span><span class="history-time">' + esc(fmtHistoryTime(e.timestamp)) + "</span></div>" +
+          '<div class="history-preview">' + esc(historyPreview(e)) + "</div>" +
+          '<div class="history-badges">' +
+            '<span class="badge ' + (isAudit ? "badge-info" : "badge-indigo") + '">' + esc(isAudit ? t("historyAudit") : t("historyLeads")) + "</span>" +
+            (e.score !== null && e.score !== undefined ? '<span class="lead-score-pill small ' + scoreCls + '">' + e.score + "/100</span>" : "") +
+            (isAudit && e.city ? '<span class="info-pill">📍 ' + esc(e.city) + "</span>" : "") +
+            (!isAudit ? '<span class="info-pill">📍 ' + esc(e.location) + "</span>" : "") +
+            '<span class="checked-badge">✓ ' + esc(isAudit ? t("alreadyChecked") : t("alreadySearched")) + "</span>" +
+          "</div>" +
+        "</div>" +
+        '<button type="button" class="history-delete" data-history-delete="' + esc(e.id) + '" title="' + esc(t("deleteEntry")) + '" aria-label="' + esc(t("deleteEntry")) + '">✕</button>' +
+      "</div>";
+    })
+    .join("");
+}
+
+function openHistoryEntry(id) {
+  const e = historyEntries.find((x) => x.id === id);
+  if (!e) return;
+  if (e.type === "audit") {
+    latestResult = e.result;
+    $("urlInput").value = e.url || latestResult.url || "";
+    $("businessInput").value = e.businessName || "";
+    $("cityInput").value = e.city || "";
+    $("stepsCard").classList.add("hidden");
+    $("errorBanner").classList.add("hidden");
+    switchMode("audit");
+    switchAuditSubTab("overview");
+    renderResult(latestResult);
+    agentThread = Array.isArray(e.agentThread) ? e.agentThread.slice() : [];
+    agentAuditId = latestResult.auditId || latestResult.runId || null;
+    renderAgentThread();
+    if (!agentThread.length) finishAgentForResult(latestResult, true);
+    else {
+      setAgentStatus("done");
+      renderAgentActions(latestResult.nextSteps || []);
+    }
+    showAgentPanel();
+  } else {
+    latestLeadsResponse = e.result;
+    showingAllAudited = false;
+    $("leadLocationInput").value = e.location || "";
+    $("leadBranchInput").value = e.branch || "";
+    $("leadsProgressCard").classList.add("hidden");
+    $("leadsErrorBanner").classList.add("hidden");
+    switchMode("leads");
+    renderLeads(latestLeadsResponse);
+  }
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function findAuditHistory(url) {
+  const key = normUrlKey(url);
+  if (!key) return null;
+  return historyEntries.find((e) => e.type === "audit" && normUrlKey(e.url) === key) || null;
+}
+
+function findLeadHistory(location, branch) {
+  const l = normTextKey(location);
+  const b = normTextKey(branch);
+  if (!l || !b) return null;
+  return historyEntries.find((e) => e.type === "leads" && normTextKey(e.location) === l && normTextKey(e.branch) === b) || null;
+}
+
+function updateAuditHistoryHint() {
+  const el = $("auditHistoryHint");
+  if (!el) return;
+  const e = findAuditHistory($("urlInput").value);
+  el.classList.toggle("hidden", !e);
+  if (e) {
+    el.innerHTML = '<span class="checked-badge">✓ ' + esc(t("alreadyChecked")) + "</span> " + esc(fmtHistoryTime(e.timestamp)) + " · Score " + e.score + "/100 · " +
+      '<button type="button" class="link-btn" data-history-open="' + esc(e.id) + '">' + esc(t("openFromHistory")) + "</button>";
+  }
+}
+
+function updateLeadHistoryHint() {
+  const el = $("leadHistoryHint");
+  if (!el) return;
+  const e = findLeadHistory($("leadLocationInput").value, $("leadBranchInput").value);
+  el.classList.toggle("hidden", !e);
+  if (e) {
+    el.innerHTML = '<span class="checked-badge">✓ ' + esc(t("alreadySearched")) + "</span> " + esc(fmtHistoryTime(e.timestamp)) + " · " + esc(historyPreview(e)) + " · " +
+      '<button type="button" class="link-btn" data-history-open="' + esc(e.id) + '">' + esc(t("openFromHistory")) + "</button>";
+  }
+}
+
+// =====================================================================
+// Settings
+// =====================================================================
+
+let lastToolStatus = null;
+
+function renderSettings() {
+  const fo = $("focusOptions");
+  if (!fo) return;
+  fo.innerHTML = FOCUS_OPTIONS.map((o) =>
+    '<label class="focus-option ' + (settings.focus.includes(o.id) ? "active" : "") + '"><input type="checkbox" data-focus="' + o.id + '"' + (settings.focus.includes(o.id) ? " checked" : "") + " /><span>" + esc(o[currentLang]) + "</span></label>"
+  ).join("");
+  $("settingsLangDe").classList.toggle("active", currentLang === "de");
+  $("settingsLangEn").classList.toggle("active", currentLang === "en");
+  $("demoModeToggle").checked = settings.demoMode;
+  if (lastToolStatus) renderToolStatus(lastToolStatus);
+  renderFocusIndicator();
+}
+
+function renderFocusIndicator() {
+  document.querySelectorAll(".focus-indicator").forEach((el) => el.remove());
+  if (!settings.focus.length) return;
+  const labels = settings.focus.map((f) => (FOCUS_OPTIONS.find((o) => o.id === f) || {})[currentLang]).filter(Boolean).join(", ");
+  for (const formId of ["auditForm", "leadsForm"]) {
+    const form = $(formId);
+    if (!form) continue;
+    const div = document.createElement("div");
+    div.className = "focus-indicator";
+    div.innerHTML = '<span class="tiny-label">' + esc(t("activeFocusLbl")) + "</span> " + esc(labels);
+    form.appendChild(div);
+  }
+}
+
+function renderToolStatus(data) {
+  const tools = data.tools || {};
+  const rows = [
+    ["grok", "Grok (xAI)", t("toolGrokDesc")],
+    ["apify", "Apify", t("toolApifyDesc")],
+    ["olostep", "Olostep", t("toolOlostepDesc")],
+    ["openstreetmap", "OpenStreetMap", t("toolOsmDesc")],
+    ["langfuse", "Langfuse", t("toolLangfuseDesc")],
+  ];
+  $("toolStatusGrid").innerHTML = rows
+    .map(([key, name, desc]) => {
+      const s = tools[key] || {};
+      const ok = Boolean(s.configured);
+      const validity = s.validity ? " · " + (s.validity === "valid" ? t("validLbl") : s.validity === "invalid" ? t("invalidLbl") : t("unknownLbl")) : "";
+      return '<div class="tool-card ' + (ok ? "ok" : "missing") + '">' +
+        '<div class="tool-card-top"><strong>' + esc(name) + '</strong><span class="badge ' + (ok ? "badge-green" : "badge-warn") + '">' + (ok ? "✓ " : "○ ") + esc(ok ? t("configuredLbl") : t("missingLbl")) + esc(validity) + "</span></div>" +
+        '<div class="muted">' + esc(desc) + "</div>" +
+        (s.envVar ? '<div class="tiny-muted mono">' + esc(s.envVar) + "</div>" : "") +
+        (key === "grok" ? '<div class="tiny-muted">' + esc(t("modelLbl")) + ": <strong>" + esc(data.grokModel || s.model || "—") + "</strong></div>" : "") +
+      "</div>";
+    })
+    .join("");
+  $("toolStatusNote").textContent = t("statusCheckedAt") + " " + fmtTime(data.timestamp);
+}
+
+async function loadToolStatus(verify) {
+  const btn = $("checkStatusBtn");
+  const prev = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = t("checkingStatus");
+  try {
+    const res = await fetch("/api/settings/status" + (verify ? "?verify=1" : ""));
+    const data = await res.json();
+    lastToolStatus = data;
+    renderToolStatus(data);
+  } catch {
+    $("toolStatusNote").textContent = t("statusFailed");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prev && prev !== t("checkingStatus") ? t("checkBtn") && prev : t("checkStatusBtn");
+    btn.textContent = t("checkStatusBtn");
+  }
+}
+
+function focusMatchesIssue(issue, f) {
+  const id = issue.id || "";
+  if (f === "impressum") return id.startsWith("dach-") && !/privacy|fonts|trackers/.test(id);
+  if (f === "privacy") return /privacy|google-fonts|trackers/.test(id);
+  if (f === "mobile") return /tel-cta|viewport/.test(id);
+  if (f === "maps") return issue.category === "maps" || id.startsWith("maps-");
+  if (f === "seo") return issue.category === "seo" || issue.category === "a11y";
+  return false;
+}
 
 init();

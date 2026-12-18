@@ -12,6 +12,9 @@ Built for the **Grok Build Hackathon Vienna (Dec 18, 2026)** — Overall Track.
 - **Dual Report Creator:** Printable PDF/HTML & Markdown reports for **Business Owners** (zero jargon + optional partner footer) and **Web Technicians** (HTTP telemetry, CVE/OSV advisories, NAP diff, copy-ready HTML & JSON-LD patches).
 - **Persistent Sanitized Debug Logs:** Auto-written to `logs/siteradar.log` (gitignored, auto-redacted, 2 MB cap) with 1-click download via `GET /api/debug/logs/download`.
 
+- **SiteRadar Agent Chat:** Live step-by-step narration during every audit (SSE via `POST /api/audit/stream`), a summary plus 2–3 proactive next-step chips based on the real findings, and free-text follow-up questions via `POST /api/agent/chat` (Grok when `XAI_API_KEY` is set, otherwise a grounded DE/EN fallback).
+- **History & Settings:** *Verlauf / History* stores the latest 30 audits and lead searches in `localStorage` as chat-style threads that reopen instantly; *Einstellungen / Settings* shows tool status (configured/missing only, never key values), saveable focus tags (Impressum, DSGVO, Mobile CTA, Google Maps NAP, CVEs, SEO) and a Demo Mode toggle.
+
 ## Quickstart
 
 ```bash
@@ -26,6 +29,9 @@ npm start
 
 - `GET /api/health` — Service & active provider status (`siteradar`)
 - `POST /api/audit` & `GET /api/audit/stream` — Live single-site audit, passive CVE advisories & Dual Reports
+- `POST /api/audit/stream` — Same audit with full JSON body, streaming `step`, `narration`, and final `result` (incl. `agentSummary`, `nextSteps`) events
+- `POST /api/agent/chat` — Agent follow-up chat `{ message, lang, auditId?, auditContext? }` → `{ reply, suggestedActions, mode }`
+- `GET /api/settings/status` — Tool status (configured/missing, optional `?verify=1` validity) and `GROK_MODEL`, never secret values
 - `POST /api/reports/render` — Re-render Owner & Technician reports with custom partner footer & language
 - `POST /api/leads/discover` & `GET /api/leads/stream` — Local Lead Finder with search preferences
 - `GET /api/debug/logs` & `GET /api/debug/logs/download` — Sanitized debug logs JSON & downloadable `.log` file

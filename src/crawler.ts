@@ -85,11 +85,12 @@ async function fetchDirect(url: string): Promise<{ html: string; statusCode: num
 
 async function fetchPageHtml(
   url: string,
-  warnings: string[]
+  warnings: string[],
+  directOnly = false
 ): Promise<{ html: string; statusCode: number; finalUrl: string; provider: CrawlProvider; fetchTimeMs: number; headers?: Record<string, string> }> {
   const start = Date.now();
-  const olostepKey = process.env.OLOSTEP_API_KEY?.trim();
-  const apifyToken = process.env.APIFY_TOKEN?.trim();
+  const olostepKey = directOnly ? undefined : process.env.OLOSTEP_API_KEY?.trim();
+  const apifyToken = directOnly ? undefined : process.env.APIFY_TOKEN?.trim();
 
   if (olostepKey) {
     const olo = await fetchViaOlostep(url, olostepKey);
@@ -343,15 +344,17 @@ function classifyRole(url: string, linkText: string): PageRole | null {
 
 export async function crawlSite(
   rawUrl: string,
-  onProgress?: (msg: string) => void
+  onProgress?: (msg: string) => void,
+  options?: { directOnly?: boolean }
 ): Promise<CrawlResult> {
+  const directOnly = Boolean(options?.directOnly);
   const start = Date.now();
   const rootUrl = normalizeUrl(rawUrl);
   const rootOrigin = new URL(rootUrl).origin;
   const warnings: string[] = [];
 
   onProgress?.(`Fetching homepage ${rootUrl}...`);
-  const homeRaw = await fetchPageHtml(rootUrl, warnings);
+  const homeRaw = await fetchPageHtml(rootUrl, warnings, directOnly);
   const homePage = parseHtml(
     homeRaw.finalUrl,
     "home",
@@ -415,7 +418,7 @@ export async function crawlSite(
     onProgress?.(`Crawling ${toCrawl.length} discovered DACH/contact pages (max ${MAX_PAGES} total)...`);
     const results = await Promise.allSettled(
       toCrawl.map(async (item) => {
-        const res = await fetchPageHtml(item.url, warnings);
+        const res = await fetchPageHtml(item.url, warnings, directOnly);
         if (res.statusCode >= 400) {
           return null;
         }

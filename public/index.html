@@ -32,6 +32,12 @@
           <button id="modeLeadsBtn" class="mode-btn" data-mode="leads" type="button" data-i18n="tabLeads">
             Kunden finden
           </button>
+          <button id="modeHistoryBtn" class="mode-btn" data-mode="history" type="button" data-i18n="tabHistory">
+            Verlauf
+          </button>
+          <button id="modeSettingsBtn" class="mode-btn" data-mode="settings" type="button" data-i18n="tabSettings">
+            Einstellungen
+          </button>
         </nav>
       </div>
 
@@ -82,6 +88,7 @@
               <button id="runBtn" type="submit" class="btn-primary" data-i18n="checkBtn">Website prüfen</button>
             </div>
           </div>
+          <div id="auditHistoryHint" class="history-hint hidden"></div>
 
           <details class="collapsible-panel">
             <summary data-i18n="manualMapsSummary">Optionale Google-Maps-Daten manuell eingeben (Abgleich ohne Apify)</summary>
@@ -95,6 +102,39 @@
           </details>
         </form>
       </section>
+
+      <!-- SiteRadar Agent Chat -->
+      <section id="agentPanel" class="panel agent-panel hidden" aria-live="polite">
+        <div class="agent-head">
+          <div class="agent-identity">
+            <span class="agent-avatar" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" opacity="0.4"/><path d="M12 12L18 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>
+            </span>
+            <div>
+              <strong data-i18n="agentTitle">SiteRadar Agent</strong>
+              <span id="agentStatusText" class="agent-status" data-i18n="agentIdle">Bereit</span>
+            </div>
+          </div>
+          <div class="agent-head-actions">
+            <span id="agentModeBadge" class="badge hidden"></span>
+            <button id="agentToggleBtn" class="btn-ghost btn-sm" type="button" aria-expanded="true" data-i18n="agentCollapse">Einklappen</button>
+          </div>
+        </div>
+        <div id="agentBody" class="agent-body">
+          <div id="agentMessages" class="agent-messages"></div>
+          <div id="agentTyping" class="agent-typing hidden">
+            <span class="agent-avatar small" aria-hidden="true">●</span>
+            <span class="typing-dots"><i></i><i></i><i></i></span>
+            <span id="agentTypingText" data-i18n="agentWorking">Agent arbeitet…</span>
+          </div>
+          <div id="agentActions" class="agent-actions hidden"></div>
+          <form id="agentChatForm" class="agent-input-row">
+            <input id="agentChatInput" type="text" autocomplete="off" data-i18n-placeholder="agentInputPh" placeholder="Frag den Agenten, z. B. „Was ist der wichtigste Fix zuerst?“" />
+            <button id="agentSendBtn" type="submit" class="btn-primary-sm" data-i18n="agentSend">Senden</button>
+          </form>
+        </div>
+      </section>
+      <button id="agentReopenBtn" class="agent-reopen hidden" type="button" data-i18n="agentOpen">SiteRadar Agent öffnen</button>
 
       <section id="stepsCard" class="panel hidden">
         <div class="panel-head">
@@ -293,6 +333,8 @@
             </div>
           </div>
 
+          <div id="leadHistoryHint" class="history-hint hidden"></div>
+
           <div class="prefs-strip">
             <span class="tiny-label" data-i18n="presetFiltersLabel">Vordefinierte Such-Filter:</span>
             <div id="leadFilterPresets" class="chip-row"></div>
@@ -375,6 +417,91 @@
 
         <p id="leadsSourceNote" class="muted" style="margin:0;"></p>
         <div id="leadsGrid" class="leads-grid"></div>
+      </section>
+    </div>
+
+    <!-- TAB 3: HISTORY -->
+    <div id="historyModeView" class="view-stack hidden">
+      <section class="hero-card">
+        <div class="hero-head">
+          <div>
+            <h1 data-i18n="historyTitle">Verlauf</h1>
+            <p class="muted" data-i18n="historySub">Alle Website-Prüfungen und Kundensuchen dieses Browsers — ein Klick öffnet das gespeicherte Ergebnis samt Agent-Chat, ohne neue API-Aufrufe.</p>
+          </div>
+          <div class="inline-actions">
+            <span id="historyCountBadge" class="badge"></span>
+            <button id="clearHistoryBtn" class="btn-secondary" type="button" data-i18n="clearHistoryBtn">Gesamten Verlauf löschen</button>
+          </div>
+        </div>
+      </section>
+      <section class="panel history-panel">
+        <div id="historyList" class="history-list" role="list"></div>
+        <p id="historyEmpty" class="muted history-empty" data-i18n="historyEmpty">Noch kein Verlauf. Starte eine Website-Prüfung oder Kundensuche.</p>
+      </section>
+    </div>
+
+    <!-- TAB 4: SETTINGS -->
+    <div id="settingsModeView" class="view-stack hidden">
+      <section class="hero-card">
+        <div class="hero-head">
+          <div>
+            <h1 data-i18n="settingsTitle">Einstellungen</h1>
+            <p class="muted" data-i18n="settingsSub">Tool-Status, Such- &amp; Audit-Fokus und allgemeine Optionen. Alles wird nur lokal in diesem Browser gespeichert.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2 data-i18n="toolStatusTitle">Tool-Status</h2>
+            <p class="muted" data-i18n="toolStatusSub">Prüft, ob die API-Keys gesetzt sind. Schlüsselwerte werden nie angezeigt oder übertragen.</p>
+          </div>
+          <button id="checkStatusBtn" class="btn-primary-sm" type="button" data-i18n="checkStatusBtn">Status prüfen</button>
+        </div>
+        <div id="toolStatusGrid" class="tool-grid"></div>
+        <p id="toolStatusNote" class="tiny-muted"></p>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2 data-i18n="focusTitle">Such- &amp; Audit-Fokus</h2>
+            <p class="muted" data-i18n="focusSub">Ausgewählte Themen werden bei Audits priorisiert &amp; hervorgehoben, steuern die nächsten Schritte des Agenten und filtern Kundensuchen.</p>
+          </div>
+        </div>
+        <div id="focusOptions" class="focus-grid"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2 data-i18n="generalTitle">Allgemein</h2>
+          </div>
+        </div>
+        <div class="settings-rows">
+          <div class="settings-row">
+            <div>
+              <strong data-i18n="langSettingLbl">Sprache</strong>
+              <p class="muted" data-i18n="langSettingSub">Synchron mit dem DE | EN Umschalter oben.</p>
+            </div>
+            <div class="lang-switch" role="group" aria-label="Language">
+              <button id="settingsLangDe" class="lang-btn" data-lang="de" type="button">DE</button>
+              <button id="settingsLangEn" class="lang-btn" data-lang="en" type="button">EN</button>
+            </div>
+          </div>
+          <div class="settings-row">
+            <div>
+              <strong data-i18n="demoModeLbl">Demo-Modus</strong>
+              <p class="muted" data-i18n="demoModeSub">Schneller, stabiler Demo-Ablauf: direkter Crawl und gespeicherter Google-Maps-Demo-Eintrag statt externer Anbieter-Aufrufe.</p>
+            </div>
+            <label class="switch">
+              <input id="demoModeToggle" type="checkbox" />
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+        </div>
+        <p id="settingsSavedNote" class="tiny-muted" data-i18n="settingsSaved">Änderungen werden automatisch gespeichert.</p>
       </section>
     </div>
   </main>

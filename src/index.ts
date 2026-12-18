@@ -11,9 +11,13 @@ import { buildDualReports } from "./reports";
 import { discoverAndAuditLeads } from "./leads";
 import { logger } from "./logger";
 import { finishTrace, recordSpan, startTrace } from "./tracing";
+import { answerAgentChat, enrichAuditResult, parseFocus } from "./agentChat";
 import {
+  AgentChatRequest,
+  AgentNarrationEvent,
   AgentStepEvent,
   AppLang,
+  AuditFocus,
   AuditRequest,
   DemoPreset,
   FullAuditResponse,
@@ -99,9 +103,14 @@ function findPresetFallback(url: string): ManualMapsInput | undefined {
   return match?.demoMapsFallback;
 }
 
+function parseBool(raw: unknown): boolean {
+  return raw === true || raw === "true" || raw === "1" || raw === "on";
+}
+
 async function executeAuditPipeline(
   reqBody: AuditRequest,
-  emitStep?: (ev: AgentStepEvent) => void
+  emitStep?: (ev: AgentStepEvent) => void,
+  emitNarration?: (ev: AgentNarrationEvent) => void
 ): Promise<FullAuditResponse> {
   const runId = crypto.randomUUID();
   const lang = parseLang(reqBody.lang);
@@ -129,6 +138,15 @@ async function executeAuditPipeline(
     logger.info("audit", `[${step}] ${message}${durationMs !== undefined ? ` (${durationMs} ms)` : ""}`);
   };
 
+  const narrate = (phase: AgentNarrationEvent["phase"], status: AgentNarrationEvent["status"], message: string) => {
+    const ev: AgentNarrationEvent = { phase, status, message, timestamp: new Date().toISOString() };
+    emitNarration?.(ev);
+    logger.info("agent", `[${phase}] ${message}`);
+  };
+
+  const focus: AuditFocus[] = parseFocus(reqBody.focus);
+  const demoMode = parseBool(reqBody.demoMode);
+
   // Step 1: Discover & Crawl (max 5 pages)
   const crawlStartIso = new Date().toISOString();
   const crawlT0 = Date.now();
@@ -137,9 +155,19 @@ async function executeAuditPipeline(
     "running",
     isDe ? `Prüfe Startseite, Impressum & Kontakt auf ${reqBody.url}...` : `Checking homepage and legal/contact pages on ${reqBody.url}...`
   );
-  const crawl = await crawlSite(reqBody.url, (msg) => {
-    pushStep("crawl", "running", msg);
-  });
+  narrate(
+    "crawl",
+    "running",
+    (isDe ? `Ich starte den Crawl für ${reqBody.url}…` : `Starting crawl for ${reqBody.url}…`) +
+      (demoMode ? (isDe ? " (Demo-Modus: schneller Direkt-Crawl)" : " (Demo mode: fast direct crawl)") : "")
+  );
+  const crawl = await crawlSite(
+    reqBody.url,
+    (msg) => {
+      pushStep("crawl", "running", msg);
+    },
+    { directOnly: demoMode }
+  );
   const crawlMs = Date.now() - crawlT0;
   recordSpan(trace, "crawl-site", crawlStartIso, new Date().toISOString(), { url: reqBody.url }, {
     provider: crawl.provider,
@@ -153,6 +181,13 @@ async function executeAuditPipeline(
       : `Checked ${crawl.pages.length} page(s) via ${crawl.provider} (${crawl.pages.map((p) => p.role).join(", ")})`,
     crawlMs
   );
+  narrate(
+    "crawl",
+    "done",
+    isDe
+      ? `${crawl.pages.length} Seiten gecrawlt (Provider: ${crawl.provider}). Prüfe Impressum, DSGVO, SEO & Mobil…`
+      : `Crawled ${crawl.pages.length} page(s) (Provider: ${crawl.provider}). Checking Impressum, GDPR, SEO & mobile…`
+  );
 
   // Step 2: Google Maps Match
   const mapsStartIso = new Date().toISOString();
@@ -162,6 +197,13 @@ async function executeAuditPipeline(
     "running",
     isDe ? "Vergleiche Website-Daten mit Google Maps / Brancheneintrag..." : "Comparing website details with Google Maps listing..."
   );
+  narrate(
+    "maps",
+    "running",
+    isDe
+      ? "Gleiche Name, Adresse & Telefonnummer mit Google Maps ab…"
+      : "Cross-checking name, address & phone number with Google Maps…"
+  );
   const demoFallback = findPresetFallback(crawl.rootUrl);
   const maps = await lookupGoogleMaps({
     businessName: reqBody.businessName,
@@ -169,6 +211,7 @@ async function executeAuditPipeline(
     websiteUrl: crawl.rootUrl,
     manualMaps: reqBody.manualMaps,
     demoFallback,
+    preferDemoFallback: demoMode,
   });
   const mapsMs = Date.now() - mapsT0;
   recordSpan(trace, "google-maps-lookup", mapsStartIso, new Date().toISOString(), { query: maps.query }, {
@@ -188,6 +231,18 @@ async function executeAuditPipeline(
     mapsMs
   );
 
+  narrate(
+    "maps",
+    maps.status === "skipped" ? "warn" : "done",
+    maps.status === "live"
+      ? isDe ? `Google-Maps-Eintrag gefunden: ${maps.name || maps.query}.` : `Google Maps listing matched: ${maps.name || maps.query}.`
+      : maps.status === "manual"
+        ? isDe ? "Manuelle Branchendaten für den Abgleich übernommen." : "Using manually entered listing details for the match."
+        : maps.status === "demo-mock"
+          ? isDe ? "Demo-Branchendaten für den Google-Maps-Abgleich geladen." : "Loaded preset Google Maps snapshot for the match."
+          : isDe ? "Kein Google-Maps-Eintrag verfügbar — Abgleich übersprungen." : "No Google Maps listing available — match skipped."
+  );
+
   // Step 3: Health Score & Checks
   const auditStartIso = new Date().toISOString();
   const auditT0 = Date.now();
@@ -197,7 +252,25 @@ async function executeAuditPipeline(
     isDe ? "Bewerte Recht & Vertrauen, Google Maps, Sichtbarkeit & Mobilfreundlichkeit..." : "Scoring Legal & Trust, Google Maps Match, Google/AI visibility, and Mobile usability..."
   );
   const audit = runAudit(crawl, maps, lang);
+  narrate(
+    "cve",
+    "running",
+    isDe
+      ? "Prüfe erkannte Bibliotheken passiv gegen OSV.dev auf bekannte CVEs…"
+      : "Passively checking detected libraries against OSV.dev for known CVEs…"
+  );
   audit.securityAdvisories = await runPassiveCveCheck(crawl.pages[0], lang);
+  narrate(
+    "cve",
+    audit.securityAdvisories.length ? "warn" : "done",
+    audit.securityAdvisories.length
+      ? isDe
+        ? `${audit.securityAdvisories.length} Sicherheits-/Update-Hinweis(e) gefunden.`
+        : `Found ${audit.securityAdvisories.length} security/update advisory(ies).`
+      : isDe
+        ? "Keine bekannten CVEs in den erkannten Bibliotheken gefunden."
+        : "No known CVEs found in the detected libraries."
+  );
   const auditMs = Date.now() - auditT0;
   recordSpan(trace, "run-audit", auditStartIso, new Date().toISOString(), { pages: crawl.pages.length }, {
     overallScore: audit.overallScore,
@@ -211,6 +284,14 @@ async function executeAuditPipeline(
       : `Health Score: ${audit.overallScore}/100 (Grade ${audit.grade}) — ${audit.issues.length} improvement(s) found`,
     auditMs
   );
+  const criticalCount = audit.issues.filter((i) => i.severity === "critical").length;
+  narrate(
+    "score",
+    "done",
+    isDe
+      ? `Score: ${audit.overallScore}/100 — ${criticalCount} kritische(s) Problem(e) gefunden (${audit.issues.length} insgesamt, Note ${audit.grade}).`
+      : `Score: ${audit.overallScore}/100 — ${criticalCount} critical issue(s) found (${audit.issues.length} total, Grade ${audit.grade}).`
+  );
 
   // Step 4: Fix Patches + Dual Reports
   const fixStartIso = new Date().toISOString();
@@ -219,6 +300,13 @@ async function executeAuditPipeline(
     "fix",
     "running",
     isDe ? "Erstelle Inhaber-Bericht, Techniker-Bericht & fertige Lösungen..." : "Creating Owner Report, Technician Report & copy-ready fix patches..."
+  );
+  narrate(
+    "fix",
+    "running",
+    isDe
+      ? "Generiere fertige Code-Fixes und Inhaber-/Techniker-Berichte (Grok / Fallback)…"
+      : "Generating copy-ready code fixes and Owner/Technician reports (Grok / fallback)…"
   );
   const fixes = await generateFixes(crawl, maps, audit, lang);
   const reports = buildDualReports(crawl, maps, audit, fixes, reqBody.partner, lang);
@@ -244,18 +332,23 @@ async function executeAuditPipeline(
     fixGenerator: fixes.generator,
   });
 
-  return {
-    runId,
-    auditedAt: new Date().toISOString(),
-    lang,
-    url: crawl.rootUrl,
-    crawl,
-    maps,
-    audit,
-    fixes,
-    reports,
-    steps,
-  };
+  const result = enrichAuditResult(
+    {
+      runId,
+      auditedAt: new Date().toISOString(),
+      lang,
+      url: crawl.rootUrl,
+      crawl,
+      maps,
+      audit,
+      fixes,
+      reports,
+      steps,
+    },
+    { city: reqBody.city?.trim() || undefined, businessName: reqBody.businessName?.trim() || undefined, focus, demoMode }
+  );
+  narrate("done", "done", isDe ? "Audit abgeschlossen — meine nächsten Schritte findest du unten." : "Audit complete — see my suggested next steps below.");
+  return result;
 }
 
 app.get("/api/health", (_req: Request, res: Response) => {
@@ -353,12 +446,16 @@ app.get("/api/audit/stream", async (req: Request, res: Response) => {
     city: typeof req.query.city === "string" ? req.query.city : undefined,
     lang: parseLang(req.query.lang),
     manualMaps,
+    focus: parseFocus(req.query.focus),
+    demoMode: parseBool(req.query.demoMode),
   };
 
   try {
-    const result = await executeAuditPipeline(auditReq, (step) => {
-      sendEvent("step", step);
-    });
+    const result = await executeAuditPipeline(
+      auditReq,
+      (step) => sendEvent("step", step),
+      (n) => sendEvent("narration", n)
+    );
     sendEvent("result", result);
     res.end();
   } catch (err) {
@@ -367,6 +464,104 @@ app.get("/api/audit/stream", async (req: Request, res: Response) => {
     sendEvent("error", { error: message });
     res.end();
   }
+});
+
+function startSse(res: Response) {
+  res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  res.flushHeaders?.();
+  return (event: string, data: unknown) => {
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+}
+
+/** POST /api/audit/stream — full AuditRequest JSON body, live SSE narration via fetch + ReadableStream. */
+app.post("/api/audit/stream", async (req: Request, res: Response) => {
+  const body = (req.body || {}) as AuditRequest;
+  if (!body.url || typeof body.url !== "string") {
+    res.status(400).json({ error: "Missing required field: url" });
+    return;
+  }
+  const sendEvent = startSse(res);
+  try {
+    const result = await executeAuditPipeline(
+      body,
+      (step) => sendEvent("step", step),
+      (n) => sendEvent("narration", n)
+    );
+    sendEvent("result", result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Audit failed";
+    logger.error("audit", `POST /api/audit/stream failed: ${message}`);
+    sendEvent("error", { error: message });
+  }
+  res.end();
+});
+
+app.post("/api/agent/chat", async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as AgentChatRequest;
+    if (!body.message || typeof body.message !== "string" || !body.message.trim()) {
+      res.status(400).json({ error: "Missing required field: message" });
+      return;
+    }
+    const reply = await answerAgentChat(body);
+    res.json(reply);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Agent chat failed";
+    logger.error("agent", `POST /api/agent/chat failed: ${message}`);
+    res.status(500).json({ error: message });
+  }
+});
+
+async function probeKey(url: string, headers: Record<string, string>): Promise<"valid" | "invalid" | "unknown"> {
+  try {
+    const r = await fetch(url, { headers, signal: AbortSignal.timeout(6000) });
+    if (r.ok) return "valid";
+    if (r.status === 401 || r.status === 403) return "invalid";
+    return "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+/** Tool status: reports only configured/missing (+ optional validity), never any secret value or prefix. */
+app.get("/api/settings/status", async (req: Request, res: Response) => {
+  const xai = process.env.XAI_API_KEY?.trim();
+  const apify = process.env.APIFY_TOKEN?.trim();
+  const olostep = process.env.OLOSTEP_API_KEY?.trim();
+  const verify = parseBool(req.query.verify);
+  const [xaiCheck, apifyCheck, olostepCheck] = verify
+    ? await Promise.all([
+        xai ? probeKey("https://api.x.ai/v1/models", { Authorization: `Bearer ${xai}` }) : Promise.resolve(undefined),
+        apify ? probeKey("https://api.apify.com/v2/users/me", { Authorization: `Bearer ${apify}` }) : Promise.resolve(undefined),
+        olostep ? probeKey("https://api.olostep.com/v1/batches", { Authorization: `Bearer ${olostep}` }) : Promise.resolve(undefined),
+      ])
+    : [undefined, undefined, undefined];
+  const entry = (v: string | undefined, check?: "valid" | "invalid" | "unknown") => ({
+    configured: Boolean(v),
+    status: v ? "configured" : "missing",
+    ...(check ? { validity: check } : {}),
+  });
+  res.json({
+    ok: true,
+    tools: {
+      grok: { ...entry(xai, xaiCheck), envVar: "XAI_API_KEY", model: process.env.GROK_MODEL?.trim() || "grok-4.3" },
+      apify: { ...entry(apify, apifyCheck), envVar: "APIFY_TOKEN" },
+      olostep: { ...entry(olostep, olostepCheck), envVar: "OLOSTEP_API_KEY" },
+      openstreetmap: { configured: true, status: "configured", envVar: null },
+      langfuse: {
+        configured: Boolean(process.env.LANGFUSE_PUBLIC_KEY?.trim() && process.env.LANGFUSE_SECRET_KEY?.trim()),
+        status: process.env.LANGFUSE_PUBLIC_KEY?.trim() && process.env.LANGFUSE_SECRET_KEY?.trim() ? "configured" : "missing",
+        envVar: "LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY",
+      },
+    },
+    grokModel: process.env.GROK_MODEL?.trim() || "grok-4.3",
+    verified: verify,
+    timestamp: new Date().toISOString(),
+  });
 });
 
 app.post("/api/reports/render", (req: Request, res: Response) => {

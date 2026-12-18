@@ -268,7 +268,7 @@ export async function generateFixes(
           : "Core local business website fundamentals look solid.");
 
   const apiKey = process.env.XAI_API_KEY?.trim();
-  const model = process.env.GROK_MODEL?.trim() || "grok-3-mini";
+  const model = process.env.GROK_MODEL?.trim() || "grok-4.3";
 
   if (apiKey) {
     try {

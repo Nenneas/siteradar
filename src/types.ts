@@ -30,6 +30,7 @@ export interface AuditRequest {
   focus?: AuditFocus[];
   /** Demo mode: fast direct crawl + preset Google Maps snapshot (skips external provider calls). */
   demoMode?: boolean;
+  fastBatch?: boolean;
 }
 
 export type PageRole = "home" | "impressum" | "datenschutz" | "kontakt" | "about" | "other";

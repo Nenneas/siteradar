@@ -202,6 +202,7 @@ async function executeAuditPipeline(
 
   const focus: AuditFocus[] = parseFocus(reqBody.focus);
   const demoMode = parseBool(reqBody.demoMode);
+  const fastBatch = parseBool(reqBody.fastBatch);
 
   // Step 0: Smart input resolution (URL/domain vs. business name)
   const originalInput = cleanInput(reqBody.url);
@@ -329,7 +330,7 @@ async function executeAuditPipeline(
         (demoMode ? (isDe ? " (Demo-Modus: schneller Direkt-Crawl)" : " (Demo mode: fast direct crawl)") : "")
     );
     try {
-      crawl = await crawlSite(crawlTarget, (msg) => pushStep("crawl", "running", msg), { directOnly: demoMode });
+      crawl = await crawlSite(crawlTarget, (msg) => pushStep("crawl", "running", msg), { directOnly: demoMode || fastBatch });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       crawl = researchCrawl({ url: "https://unreachable.invalid/", label: crawlTarget, mode: "unreachable", reason: msg, text: "", source: "metadata" });
@@ -590,7 +591,7 @@ async function executeAuditPipeline(
       ? "Generiere fertige Code-Fixes und Inhaber-/Techniker-Berichte (Grok / Fallback)…"
       : "Generating copy-ready code fixes and Owner/Technician reports (Grok / fallback)…"
   );
-  const fixes = await generateFixes(crawl, maps, audit, lang);
+  const fixes = await generateFixes(crawl, maps, audit, lang, { skipLlm: fastBatch });
   const reports = buildDualReports(crawl, maps, audit, fixes, reqBody.partner, lang);
   const fixMs = Date.now() - fixT0;
   recordSpan(trace, "generate-fixes", fixStartIso, new Date().toISOString(), { issues: audit.issues.length }, {
@@ -627,7 +628,7 @@ async function executeAuditPipeline(
       reports,
       steps,
     },
-    { city: reqBody.city?.trim() || undefined, businessName: reqBody.businessName?.trim() || undefined, focus, demoMode }
+    { city: reqBody.city?.trim() || undefined, businessName: reqBody.businessName?.trim() || undefined, focus, demoMode: demoMode || fastBatch }
   );
   if (crawl.researchMode === "no-website") {
     const label = crawl.inputLabel || originalInput;

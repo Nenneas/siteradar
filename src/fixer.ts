@@ -326,7 +326,8 @@ export async function generateFixes(
   crawl: CrawlResult,
   maps: MapsListing,
   audit: AuditResult,
-  lang: AppLang = "de"
+  lang: AppLang = "de",
+  options?: { skipLlm?: boolean }
 ): Promise<FixBundle> {
   const headSeoSnippet = buildHeadSeoSnippet(crawl, maps, audit);
   const localBusinessJsonLd = buildLocalBusinessJsonLd(crawl, maps, audit);
@@ -361,7 +362,7 @@ export async function generateFixes(
   const apiKey = process.env.XAI_API_KEY?.trim();
   const model = process.env.GROK_MODEL?.trim() || "grok-4.3";
 
-  if (apiKey) {
+  if (apiKey && !options?.skipLlm) {
     try {
       const compactPrompt = {
         url: crawl.rootUrl,

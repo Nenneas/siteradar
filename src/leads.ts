@@ -592,6 +592,7 @@ export async function discoverAndAuditLeads(
     city?: string;
     manualMaps?: ManualMapsInput;
     lang?: AppLang;
+    fastBatch?: boolean;
   }) => Promise<FullAuditResponse>,
   onProgress?: (msg: string) => void
 ): Promise<LeadDiscoveryResponse> {
@@ -767,6 +768,7 @@ export async function discoverAndAuditLeads(
           businessName: c.name,
           city: location,
           lang,
+          fastBatch: true,
           manualMaps: {
             name: c.name,
             address: c.address || undefined,
@@ -781,7 +783,7 @@ export async function discoverAndAuditLeads(
 
         const fullAudit = await Promise.race<FullAuditResponse>([
           auditPromise,
-          new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Audit timed out (12s)")), 12000)),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Audit timed out (25s)")), 25000)),
         ]);
 
         const topIssues = fullAudit.audit.issues.slice(0, 3).map((i) => ({

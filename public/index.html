@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local SME Website Audit &amp; Fix Agent — DACH + Google Maps Edition</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">DACH</div>
+        <div>
+          <h1>SME Website Audit &amp; Fix Agent</h1>
+          <p class="subtitle">Live Crawl · Google Maps NAP Cross-Check · DACH Compliance · Grok Fix Patches</p>
+        </div>
+      </div>
+      <div id="providerPills" class="provider-pills"></div>
+    </header>
+
+    <main class="container">
+      <!-- Input & 1-Click Demo Presets -->
+      <section class="card input-card">
+        <div class="preset-bar">
+          <span class="preset-label">1-Click Live Demo:</span>
+          <div id="presetButtons" class="preset-buttons"></div>
+        </div>
+
+        <form id="auditForm" class="audit-form">
+          <div class="form-row">
+            <div class="field field-url">
+              <label for="urlInput">Website URL</label>
+              <input id="urlInput" type="text" placeholder="https://www.mfjs.at" required />
+            </div>
+            <div class="field">
+              <label for="businessInput">Business Name <span class="opt">(for Maps)</span></label>
+              <input id="businessInput" type="text" placeholder="e.g. Café Sperl" />
+            </div>
+            <div class="field">
+              <label for="cityInput">City / District <span class="opt">(optional)</span></label>
+              <input id="cityInput" type="text" placeholder="e.g. 1020 Wien" />
+            </div>
+            <div class="field field-submit">
+              <button id="runBtn" type="submit" class="btn-primary">Run Live Audit</button>
+            </div>
+          </div>
+
+          <details class="manual-maps-details">
+            <summary>Manual Google Maps listing input (optional — override or test NAP diff without APIFY_TOKEN)</summary>
+            <div class="manual-grid">
+              <input id="mmName" type="text" placeholder="Maps Business Name" />
+              <input id="mmAddress" type="text" placeholder="Maps Address (e.g. Prater 116, 1020 Wien)" />
+              <input id="mmPhone" type="text" placeholder="Maps Phone (e.g. +43 1 7280152)" />
+              <input id="mmHours" type="text" placeholder="Maps Hours (e.g. Mo–Fr: 09:00–18:00)" />
+              <input id="mmWebsite" type="text" placeholder="Maps Website URL" />
+            </div>
+          </details>
+        </form>
+      </section>
+
+      <!-- Live Agent Step Feed -->
+      <section id="stepsCard" class="card hidden">
+        <div class="section-header">
+          <h2>Live Agent Step Trace</h2>
+          <span id="runStatusBadge" class="status-pill running">Running</span>
+        </div>
+        <ol id="stepFeed" class="step-feed"></ol>
+      </section>
+
+      <!-- Error Banner -->
+      <div id="errorBanner" class="error-banner hidden"></div>
+
+      <!-- Results Dashboard -->
+      <div id="resultsArea" class="results-area hidden">
+        <!-- Score + Summary + 4 Categories -->
+        <section class="card score-overview">
+          <div class="score-left">
+            <div id="scoreRing" class="score-ring">
+              <span id="overallScoreVal" class="score-num">0</span>
+              <span class="score-max">/100</span>
+            </div>
+            <div id="gradeBadge" class="grade-badge">Grade —</div>
+            <div id="crawlMeta" class="crawl-meta"></div>
+          </div>
+
+          <div class="score-right">
+            <div class="summary-header">
+              <h2>Executive Summary</h2>
+              <div class="summary-actions">
+                <span id="fixGenBadge" class="mini-badge"></span>
+                <button id="downloadReportBtn" class="btn-secondary" type="button">Download Markdown Report</button>
+              </div>
+            </div>
+            <p id="execSummary" class="exec-summary"></p>
+
+            <div id="categoryBars" class="category-grid"></div>
+          </div>
+        </section>
+
+        <!-- Google Maps vs Website NAP Consistency Table -->
+        <section class="card">
+          <div class="section-header">
+            <div>
+              <h2>Google Maps vs. Website NAP Consistency</h2>
+              <p id="mapsNote" class="muted-note"></p>
+            </div>
+            <span id="mapsStatusBadge" class="mini-badge"></span>
+          </div>
+          <div class="table-wrap">
+            <table class="nap-table">
+              <thead>
+                <tr>
+                  <th>Field</th>
+                  <th>Google Maps</th>
+                  <th>Website (Crawled)</th>
+                  <th>Status</th>
+                  <th>Detail</th>
+                </tr>
+              </thead>
+              <tbody id="napTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Prioritized Issues -->
+        <section class="card">
+          <div class="section-header">
+            <h2>Prioritized Issues &amp; Business Impact</h2>
+            <span id="issueCountBadge" class="mini-badge"></span>
+          </div>
+          <div id="issuesList" class="issues-list"></div>
+          <p id="dachDisclaimer" class="disclaimer"></p>
+        </section>
+
+        <!-- Copy-Ready Fix Tabs -->
+        <section class="card">
+          <div class="section-header">
+            <h2>Copy-Ready Fix Patches</h2>
+            <button id="copyActivePatchBtn" class="btn-secondary" type="button">Copy Active Patch</button>
+          </div>
+          <div class="tabs" id="patchTabs">
+            <button class="tab active" data-tab="head" type="button">&lt;head&gt; SEO &amp; OG</button>
+            <button class="tab" data-tab="jsonld" type="button">LocalBusiness JSON-LD</button>
+            <button class="tab" data-tab="dach" type="button">DACH Checklist</button>
+            <button class="tab" data-tab="cta" type="button">Contact / tel: CTA HTML</button>
+          </div>
+          <div id="patchCodeWrap" class="patch-code-wrap">
+            <pre><code id="patchCode"></code></pre>
+          </div>
+          <div id="dachChecklistWrap" class="dach-checklist hidden"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

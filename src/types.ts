@@ -9,11 +9,18 @@ export interface ManualMapsInput {
   category?: string;
 }
 
+export interface PartnerFooter {
+  name?: string;
+  email?: string;
+  phone?: string;
+}
+
 export interface AuditRequest {
   url: string;
   businessName?: string;
   city?: string;
   manualMaps?: ManualMapsInput;
+  partner?: PartnerFooter;
 }
 
 export type PageRole = "home" | "impressum" | "datenschutz" | "kontakt" | "about" | "other";
@@ -97,12 +104,15 @@ export interface AuditIssue {
   title: string;
   explanation: string;
   impact: string;
+  ownerTitle: string;
+  ownerExplanation: string;
   evidence?: string;
 }
 
 export interface CategoryScore {
   key: IssueCategory;
   label: string;
+  technicalLabel: string;
   weight: number;
   score: number;
   summary: string;
@@ -151,6 +161,13 @@ export interface FixBundle {
   markdownReport: string;
 }
 
+export interface DualReports {
+  ownerHtml: string;
+  ownerMarkdown: string;
+  technicianHtml: string;
+  technicianMarkdown: string;
+}
+
 export interface AgentStepEvent {
   step: string;
   status: "running" | "done" | "warn";
@@ -167,6 +184,7 @@ export interface FullAuditResponse {
   maps: MapsListing;
   audit: AuditResult;
   fixes: FixBundle;
+  reports: DualReports;
   steps: AgentStepEvent[];
 }
 
@@ -178,4 +196,49 @@ export interface DemoPreset {
   businessName: string;
   city: string;
   demoMapsFallback?: ManualMapsInput;
+}
+
+export interface LeadDiscoveryRequest {
+  location: string;
+  branch: string;
+  limit?: number;
+}
+
+export interface OutreachScript {
+  subject: string;
+  email: string;
+  callScript: string;
+}
+
+export interface DiscoveredLead {
+  id: string;
+  name: string;
+  branch: string;
+  address: string | null;
+  phone: string | null;
+  website: string | null;
+  rating: number | null;
+  reviewCount: number | null;
+  discoverySource: "apify" | "olostep" | "demo-pool";
+  auditStatus: "audited" | "unreachable";
+  auditError?: string;
+  overallScore: number;
+  grade: "A" | "B" | "C" | "D" | "F";
+  topIssues: { severity: IssueSeverity; title: string; explanation: string }[];
+  fullAudit?: FullAuditResponse;
+  outreach: {
+    de: OutreachScript;
+    en: OutreachScript;
+  };
+}
+
+export interface LeadDiscoveryResponse {
+  runId: string;
+  discoveredAt: string;
+  location: string;
+  branch: string;
+  source: "apify" | "olostep" | "demo-pool";
+  sourceNote: string;
+  leads: DiscoveredLead[];
+  durationMs: number;
 }

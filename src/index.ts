@@ -6,19 +6,24 @@ import { crawlSite } from "./crawler";
 import { lookupGoogleMaps } from "./googleMaps";
 import { runAudit } from "./auditor";
 import { generateFixes } from "./fixer";
+import { buildDualReports } from "./reports";
+import { discoverAndAuditLeads } from "./leads";
+import { logger } from "./logger";
 import { finishTrace, recordSpan, startTrace } from "./tracing";
 import {
   AgentStepEvent,
   AuditRequest,
   DemoPreset,
   FullAuditResponse,
+  LeadDiscoveryRequest,
   ManualMapsInput,
+  PartnerFooter,
 } from "./types";
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "2mb" }));
 app.use(express.static(path.join(__dirname, "..", "public")));
 
 const DEMO_PRESETS: DemoPreset[] = [
@@ -93,7 +98,9 @@ async function executeAuditPipeline(
 ): Promise<FullAuditResponse> {
   const runId = crypto.randomUUID();
   const steps: AgentStepEvent[] = [];
-  const trace = startTrace("sme-website-audit", {
+  logger.info("audit", `Starting audit for ${reqBody.url} (business="${reqBody.businessName || ""}", city="${reqBody.city || ""}")`);
+
+  const trace = startTrace("lokalcheck-audit", {
     url: reqBody.url,
     businessName: reqBody.businessName,
     city: reqBody.city,
@@ -109,12 +116,13 @@ async function executeAuditPipeline(
     };
     steps.push(ev);
     emitStep?.(ev);
+    logger.info("audit", `[${step}] ${message}${durationMs !== undefined ? ` (${durationMs} ms)` : ""}`);
   };
 
   // Step 1: Discover & Crawl (max 5 pages)
   const crawlStartIso = new Date().toISOString();
   const crawlT0 = Date.now();
-  pushStep("crawl", "running", `Discovering & crawling up to 5 pages on ${reqBody.url}...`);
+  pushStep("crawl", "running", `Checking homepage and legal/contact pages on ${reqBody.url}...`);
   const crawl = await crawlSite(reqBody.url, (msg) => {
     pushStep("crawl", "running", msg);
   });
@@ -126,14 +134,14 @@ async function executeAuditPipeline(
   pushStep(
     "crawl",
     "done",
-    `Crawled ${crawl.pages.length} page(s) via ${crawl.provider} (${crawl.pages.map((p) => p.role).join(", ")})`,
+    `Checked ${crawl.pages.length} page(s) via ${crawl.provider} (${crawl.pages.map((p) => p.role).join(", ")})`,
     crawlMs
   );
 
-  // Step 2: Google Maps NAP Cross-Check
+  // Step 2: Google Maps Match
   const mapsStartIso = new Date().toISOString();
   const mapsT0 = Date.now();
-  pushStep("maps", "running", "Checking Google Maps listing for NAP & opening hours consistency...");
+  pushStep("maps", "running", "Comparing website details with Google Maps listing...");
   const demoFallback = findPresetFallback(crawl.rootUrl);
   const maps = await lookupGoogleMaps({
     businessName: reqBody.businessName,
@@ -153,17 +161,17 @@ async function executeAuditPipeline(
     maps.status === "live"
       ? `Matched live Google Maps listing: ${maps.name || maps.query}`
       : maps.status === "manual"
-        ? `Loaded manual Google Maps listing for NAP diff`
+        ? "Loaded your Google Maps details for comparison"
         : maps.status === "demo-mock"
-          ? `Loaded preset Google Maps snapshot for NAP diff demo`
-          : `Google Maps lookup skipped (no APIFY_TOKEN or manual data)`,
+          ? "Loaded preset Google Maps snapshot for Business Info Match"
+          : "Google Maps check skipped (add APIFY_TOKEN or enter Maps info manually)",
     mapsMs
   );
 
-  // Step 3: DACH + Local SEO + Accessibility Audit
+  // Step 3: Health Score & Checks
   const auditStartIso = new Date().toISOString();
   const auditT0 = Date.now();
-  pushStep("audit", "running", "Running DACH compliance, Maps NAP diff, Local SEO & accessibility checks...");
+  pushStep("audit", "running", "Scoring Legal & Trust, Google Maps Match, Google/AI visibility, and Mobile usability...");
   const audit = runAudit(crawl, maps);
   const auditMs = Date.now() - auditT0;
   recordSpan(trace, "run-audit", auditStartIso, new Date().toISOString(), { pages: crawl.pages.length }, {
@@ -173,21 +181,22 @@ async function executeAuditPipeline(
   pushStep(
     "audit",
     "done",
-    `Scored ${audit.overallScore}/100 (Grade ${audit.grade}) — ${audit.issues.length} issue(s) identified`,
+    `Health Score: ${audit.overallScore}/100 (Grade ${audit.grade}) — ${audit.issues.length} improvement(s) found`,
     auditMs
   );
 
-  // Step 4: Grok Fix Generator
+  // Step 4: Fix Patches + Dual Reports (Owner & Technician)
   const fixStartIso = new Date().toISOString();
   const fixT0 = Date.now();
   pushStep(
     "fix",
     "running",
     process.env.XAI_API_KEY
-      ? "Synthesizing prioritized business fixes & copy-ready patches with Grok..."
-      : "Generating prioritized fixes & copy-ready HTML/JSON-LD patches..."
+      ? "Creating plain-language Owner Report, Technician Report & Grok fix recommendations..."
+      : "Creating Owner Report, Technician Report & copy-ready fix patches..."
   );
   const fixes = await generateFixes(crawl, maps, audit);
+  const reports = buildDualReports(crawl, maps, audit, fixes, reqBody.partner);
   const fixMs = Date.now() - fixT0;
   recordSpan(trace, "generate-fixes", fixStartIso, new Date().toISOString(), { issues: audit.issues.length }, {
     generator: fixes.generator,
@@ -197,12 +206,12 @@ async function executeAuditPipeline(
     "fix",
     "done",
     fixes.generator === "grok"
-      ? `Generated AI executive summary & patches via Grok (${fixes.model})`
-      : "Generated copy-ready SEO, JSON-LD, DACH checklist & Markdown report",
+      ? `Owner & Technician reports ready via Grok (${fixes.model})`
+      : "Owner Report, Technician Report & copy-ready fix patches ready",
     fixMs
   );
 
-  pushStep("complete", "done", "Audit & Fix bundle ready.");
+  pushStep("complete", "done", "LokalCheck report ready.");
   finishTrace(trace, {
     overallScore: audit.overallScore,
     grade: audit.grade,
@@ -218,6 +227,7 @@ async function executeAuditPipeline(
     maps,
     audit,
     fixes,
+    reports,
     steps,
   };
 }
@@ -225,7 +235,7 @@ async function executeAuditPipeline(
 app.get("/api/health", (_req: Request, res: Response) => {
   res.json({
     ok: true,
-    service: "sme-audit-agent",
+    service: "lokalcheck",
     providers: {
       grok: Boolean(process.env.XAI_API_KEY?.trim()),
       olostep: Boolean(process.env.OLOSTEP_API_KEY?.trim()),
@@ -240,6 +250,11 @@ app.get("/api/presets", (_req: Request, res: Response) => {
   res.json({ presets: DEMO_PRESETS });
 });
 
+app.get("/api/debug/logs", (_req: Request, res: Response) => {
+  const logs = logger.getRecent();
+  res.json({ count: logs.length, logs });
+});
+
 app.post("/api/audit", async (req: Request, res: Response) => {
   try {
     const body = req.body as AuditRequest;
@@ -251,6 +266,7 @@ app.post("/api/audit", async (req: Request, res: Response) => {
     res.json(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Audit failed";
+    logger.error("audit", `POST /api/audit failed: ${message}`);
     res.status(500).json({ error: message });
   }
 });
@@ -276,7 +292,7 @@ app.get("/api/audit/stream", async (req: Request, res: Response) => {
     try {
       manualMaps = JSON.parse(req.query.manualMaps) as ManualMapsInput;
     } catch {
-      // ignore invalid JSON
+      // ignore
     }
   }
 
@@ -295,11 +311,87 @@ app.get("/api/audit/stream", async (req: Request, res: Response) => {
     res.end();
   } catch (err) {
     const message = err instanceof Error ? err.message : "Audit failed";
+    logger.error("audit", `GET /api/audit/stream failed: ${message}`);
+    sendEvent("error", { error: message });
+    res.end();
+  }
+});
+
+app.post("/api/reports/render", (req: Request, res: Response) => {
+  try {
+    const { crawl, maps, audit, fixes, partner } = req.body as {
+      crawl: FullAuditResponse["crawl"];
+      maps: FullAuditResponse["maps"];
+      audit: FullAuditResponse["audit"];
+      fixes: FullAuditResponse["fixes"];
+      partner?: PartnerFooter;
+    };
+    if (!crawl || !maps || !audit || !fixes) {
+      res.status(400).json({ error: "Missing audit payload for report rendering" });
+      return;
+    }
+    const reports = buildDualReports(crawl, maps, audit, fixes, partner);
+    res.json({ reports });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to render reports";
+    logger.error("reports", message);
+    res.status(500).json({ error: message });
+  }
+});
+
+app.post("/api/leads/discover", async (req: Request, res: Response) => {
+  try {
+    const body = req.body as LeadDiscoveryRequest;
+    if (!body?.location || !body?.branch) {
+      res.status(400).json({ error: "Both location and branch are required" });
+      return;
+    }
+    const result = await discoverAndAuditLeads(body, (a) => executeAuditPipeline(a));
+    res.json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Lead discovery failed";
+    logger.error("leads", `POST /api/leads/discover failed: ${message}`);
+    res.status(500).json({ error: message });
+  }
+});
+
+app.get("/api/leads/stream", async (req: Request, res: Response) => {
+  const location = String(req.query.location || "").trim();
+  const branch = String(req.query.branch || "").trim();
+  const limit = Number(req.query.limit || 5);
+
+  if (!location || !branch) {
+    res.status(400).json({ error: "Both location and branch query params are required" });
+    return;
+  }
+
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  res.flushHeaders?.();
+
+  const sendEvent = (event: string, data: unknown) => {
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+
+  try {
+    const result = await discoverAndAuditLeads(
+      { location, branch, limit },
+      (a) => executeAuditPipeline(a),
+      (message) => {
+        sendEvent("progress", { message, timestamp: new Date().toISOString() });
+      }
+    );
+    sendEvent("result", result);
+    res.end();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Lead discovery failed";
+    logger.error("leads", `GET /api/leads/stream failed: ${message}`);
     sendEvent("error", { error: message });
     res.end();
   }
 });
 
 app.listen(PORT, () => {
-  console.log(`SME Website Audit & Fix Agent running at http://localhost:${PORT}`);
+  logger.info("server", `LokalCheck running at http://localhost:${PORT}`);
 });

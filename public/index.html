@@ -3,155 +3,344 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Local SME Website Audit &amp; Fix Agent — DACH + Google Maps Edition</title>
+  <title>LokalCheck — Local Business Website Health &amp; Fix Agent</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-badge">DACH</div>
+        <div class="brand-badge">LC</div>
         <div>
-          <h1>SME Website Audit &amp; Fix Agent</h1>
-          <p class="subtitle">Live Crawl · Google Maps NAP Cross-Check · DACH Compliance · Grok Fix Patches</p>
+          <h1>LokalCheck</h1>
+          <p class="subtitle">Local Business Website Health &amp; Fix Agent · DACH &amp; Google Maps</p>
         </div>
       </div>
-      <div id="providerPills" class="provider-pills"></div>
+      <div class="topbar-right">
+        <div id="providerPills" class="provider-pills"></div>
+        <button id="openLogsBtn" class="btn-ghost" type="button" title="View recent server debug logs">Debug Logs</button>
+      </div>
     </header>
 
+    <!-- 2-Tab Mode Switcher -->
+    <nav class="mode-switcher" aria-label="Mode switcher">
+      <button id="modeAuditBtn" class="mode-btn active" data-mode="audit" type="button">
+        Audit One Website
+      </button>
+      <button id="modeLeadsBtn" class="mode-btn" data-mode="leads" type="button">
+        Find Local Leads (City + Branch)
+      </button>
+    </nav>
+
     <main class="container">
-      <!-- Input & 1-Click Demo Presets -->
-      <section class="card input-card">
-        <div class="preset-bar">
-          <span class="preset-label">1-Click Live Demo:</span>
-          <div id="presetButtons" class="preset-buttons"></div>
-        </div>
-
-        <form id="auditForm" class="audit-form">
-          <div class="form-row">
-            <div class="field field-url">
-              <label for="urlInput">Website URL</label>
-              <input id="urlInput" type="text" placeholder="https://www.mfjs.at" required />
-            </div>
-            <div class="field">
-              <label for="businessInput">Business Name <span class="opt">(for Maps)</span></label>
-              <input id="businessInput" type="text" placeholder="e.g. Café Sperl" />
-            </div>
-            <div class="field">
-              <label for="cityInput">City / District <span class="opt">(optional)</span></label>
-              <input id="cityInput" type="text" placeholder="e.g. 1020 Wien" />
-            </div>
-            <div class="field field-submit">
-              <button id="runBtn" type="submit" class="btn-primary">Run Live Audit</button>
-            </div>
+      <!-- =============================================================== -->
+      <!-- TAB 1: AUDIT ONE WEBSITE                                        -->
+      <!-- =============================================================== -->
+      <div id="auditModeView" class="mode-view">
+        <section class="card input-card">
+          <div class="preset-bar">
+            <span class="preset-label">1-Click Live Demo:</span>
+            <div id="presetButtons" class="preset-buttons"></div>
           </div>
 
-          <details class="manual-maps-details">
-            <summary>Manual Google Maps listing input (optional — override or test NAP diff without APIFY_TOKEN)</summary>
-            <div class="manual-grid">
-              <input id="mmName" type="text" placeholder="Maps Business Name" />
-              <input id="mmAddress" type="text" placeholder="Maps Address (e.g. Prater 116, 1020 Wien)" />
-              <input id="mmPhone" type="text" placeholder="Maps Phone (e.g. +43 1 7280152)" />
-              <input id="mmHours" type="text" placeholder="Maps Hours (e.g. Mo–Fr: 09:00–18:00)" />
-              <input id="mmWebsite" type="text" placeholder="Maps Website URL" />
-            </div>
-          </details>
-        </form>
-      </section>
-
-      <!-- Live Agent Step Feed -->
-      <section id="stepsCard" class="card hidden">
-        <div class="section-header">
-          <h2>Live Agent Step Trace</h2>
-          <span id="runStatusBadge" class="status-pill running">Running</span>
-        </div>
-        <ol id="stepFeed" class="step-feed"></ol>
-      </section>
-
-      <!-- Error Banner -->
-      <div id="errorBanner" class="error-banner hidden"></div>
-
-      <!-- Results Dashboard -->
-      <div id="resultsArea" class="results-area hidden">
-        <!-- Score + Summary + 4 Categories -->
-        <section class="card score-overview">
-          <div class="score-left">
-            <div id="scoreRing" class="score-ring">
-              <span id="overallScoreVal" class="score-num">0</span>
-              <span class="score-max">/100</span>
-            </div>
-            <div id="gradeBadge" class="grade-badge">Grade —</div>
-            <div id="crawlMeta" class="crawl-meta"></div>
-          </div>
-
-          <div class="score-right">
-            <div class="summary-header">
-              <h2>Executive Summary</h2>
-              <div class="summary-actions">
-                <span id="fixGenBadge" class="mini-badge"></span>
-                <button id="downloadReportBtn" class="btn-secondary" type="button">Download Markdown Report</button>
+          <form id="auditForm" class="audit-form">
+            <div class="form-row">
+              <div class="field field-url">
+                <label for="urlInput">Website Address (URL)</label>
+                <input id="urlInput" type="text" placeholder="https://www.mfjs.at" required />
+              </div>
+              <div class="field">
+                <label for="businessInput">Business Name <span class="opt">(for Google Maps)</span></label>
+                <input id="businessInput" type="text" placeholder="e.g. Café Sperl" />
+              </div>
+              <div class="field">
+                <label for="cityInput">City / District <span class="opt">(optional)</span></label>
+                <input id="cityInput" type="text" placeholder="e.g. 1020 Wien" />
+              </div>
+              <div class="field field-submit">
+                <button id="runBtn" type="submit" class="btn-primary">Check Website</button>
               </div>
             </div>
-            <p id="execSummary" class="exec-summary"></p>
 
-            <div id="categoryBars" class="category-grid"></div>
-          </div>
+            <details class="manual-maps-details">
+              <summary>Enter Google Maps info manually (optional — test Business Info Match without Apify)</summary>
+              <div class="manual-grid">
+                <input id="mmName" type="text" placeholder="Google Maps Name" />
+                <input id="mmAddress" type="text" placeholder="Address (e.g. Prater 116, 1020 Wien)" />
+                <input id="mmPhone" type="text" placeholder="Phone (e.g. +43 1 7280152)" />
+                <input id="mmHours" type="text" placeholder="Opening Hours (e.g. Mo–Fr: 09:00–18:00)" />
+                <input id="mmWebsite" type="text" placeholder="Website URL on Maps" />
+              </div>
+            </details>
+          </form>
         </section>
 
-        <!-- Google Maps vs Website NAP Consistency Table -->
-        <section class="card">
+        <!-- Live Progress Feed -->
+        <section id="stepsCard" class="card hidden">
           <div class="section-header">
-            <div>
-              <h2>Google Maps vs. Website NAP Consistency</h2>
-              <p id="mapsNote" class="muted-note"></p>
+            <h2>Live Progress</h2>
+            <span id="runStatusBadge" class="status-pill running">Checking...</span>
+          </div>
+          <ol id="stepFeed" class="step-feed"></ol>
+        </section>
+
+        <div id="errorBanner" class="error-banner hidden"></div>
+
+        <!-- Audit Results Dashboard -->
+        <div id="resultsArea" class="results-area hidden">
+          <!-- Score + Plain-Language Summary + 4 Friendly Categories -->
+          <section class="card score-overview">
+            <div class="score-left">
+              <div id="scoreRing" class="score-ring">
+                <span id="overallScoreVal" class="score-num">0</span>
+                <span class="score-max">/100</span>
+              </div>
+              <div id="gradeBadge" class="grade-badge">Grade —</div>
+              <div id="crawlMeta" class="crawl-meta"></div>
             </div>
-            <span id="mapsStatusBadge" class="mini-badge"></span>
+
+            <div class="score-right">
+              <div class="summary-header">
+                <h2>Website Health Summary</h2>
+                <span id="fixGenBadge" class="mini-badge"></span>
+              </div>
+              <p id="execSummary" class="exec-summary"></p>
+              <div id="categoryBars" class="category-grid"></div>
+            </div>
+          </section>
+
+          <!-- Dual Report Creator (Owner vs Technician) -->
+          <section class="card report-creator-card">
+            <div class="section-header">
+              <div>
+                <h2>Report Creator (Ready to Send to Customer or Partner)</h2>
+                <p class="muted-note">Generate a plain-language report for the business owner or a full technical handoff for a web developer.</p>
+              </div>
+            </div>
+
+            <div class="partner-inputs">
+              <input id="partnerName" type="text" placeholder="Optional: Your Name / Agency (footer)" />
+              <input id="partnerEmail" type="text" placeholder="Optional: Your Email" />
+              <input id="partnerPhone" type="text" placeholder="Optional: Your Phone" />
+            </div>
+
+            <div class="report-cards-grid">
+              <div class="report-option">
+                <div class="report-option-head">
+                  <span class="report-tag owner">For Business Owners</span>
+                  <h3>Owner Report (Non-IT Friendly)</h3>
+                </div>
+                <p class="muted-note">Clear health score, what's working vs. what's costing customers right now, and a simple "Do This First" list — zero tech jargon.</p>
+                <div class="report-actions">
+                  <button id="openOwnerHtmlBtn" class="btn-primary-sm" type="button">Open Printable / PDF</button>
+                  <button id="dlOwnerMdBtn" class="btn-secondary" type="button">Download .md</button>
+                </div>
+              </div>
+
+              <div class="report-option">
+                <div class="report-option-head">
+                  <span class="report-tag tech">For Web Developers</span>
+                  <h3>Technician Report (Agency Handoff)</h3>
+                </div>
+                <p class="muted-note">Crawled URLs, HTTP statuses, exact missing tags, Google Maps NAP diff, and copy-ready HTML / JSON-LD fix snippets.</p>
+                <div class="report-actions">
+                  <button id="openTechHtmlBtn" class="btn-primary-sm" type="button">Open Printable / PDF</button>
+                  <button id="dlTechMdBtn" class="btn-secondary" type="button">Download .md</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Business Info Match Table -->
+          <section class="card">
+            <div class="section-header">
+              <div>
+                <h2>Business Info Match (Google Maps vs. Website)</h2>
+                <p id="mapsNote" class="muted-note"></p>
+              </div>
+              <span id="mapsStatusBadge" class="mini-badge"></span>
+            </div>
+            <div class="table-wrap">
+              <table class="nap-table">
+                <thead>
+                  <tr>
+                    <th>Detail</th>
+                    <th>On Google Maps</th>
+                    <th>On Website</th>
+                    <th>Match</th>
+                    <th>Note</th>
+                  </tr>
+                </thead>
+                <tbody id="napTableBody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Prioritized Issues (Owner-friendly with optional Technical toggle) -->
+          <section class="card">
+            <div class="section-header">
+              <div>
+                <h2>What Needs Fixing (Prioritized)</h2>
+                <p class="muted-note">Sorted by customer and legal impact — fix top items first.</p>
+              </div>
+              <div class="summary-actions">
+                <label class="toggle-label">
+                  <input id="techDetailsToggle" type="checkbox" />
+                  <span>Show technical wording</span>
+                </label>
+                <span id="issueCountBadge" class="mini-badge"></span>
+              </div>
+            </div>
+            <div id="issuesList" class="issues-list"></div>
+            <p id="dachDisclaimer" class="disclaimer"></p>
+          </section>
+
+          <!-- Copy-Ready Fix Patches -->
+          <section class="card">
+            <div class="section-header">
+              <h2>Ready-to-Paste Fixes (For Your Website / Developer)</h2>
+              <button id="copyActivePatchBtn" class="btn-secondary" type="button">Copy Active Fix</button>
+            </div>
+            <div class="tabs" id="patchTabs">
+              <button class="tab active" data-tab="head" type="button">Google &amp; Social Tags</button>
+              <button class="tab" data-tab="jsonld" type="button">Google &amp; AI Business Card</button>
+              <button class="tab" data-tab="dach" type="button">Legal Checklist</button>
+              <button class="tab" data-tab="cta" type="button">Mobile Call Button HTML</button>
+            </div>
+            <div id="patchCodeWrap" class="patch-code-wrap">
+              <pre><code id="patchCode"></code></pre>
+            </div>
+            <div id="dachChecklistWrap" class="dach-checklist hidden"></div>
+          </section>
+        </div>
+      </div>
+
+      <!-- =============================================================== -->
+      <!-- TAB 2: FIND LOCAL LEADS (CITY + BRANCH)                         -->
+      <!-- =============================================================== -->
+      <div id="leadsModeView" class="mode-view hidden">
+        <section class="card input-card">
+          <div class="section-header" style="margin-bottom:8px;">
+            <div>
+              <h2>Find Local Businesses With Weak Websites</h2>
+              <p class="muted-note">Enter a city/district and business branch. LokalCheck finds local businesses, audits their websites live, and puts the biggest opportunities at the top.</p>
+            </div>
           </div>
-          <div class="table-wrap">
-            <table class="nap-table">
-              <thead>
-                <tr>
-                  <th>Field</th>
-                  <th>Google Maps</th>
-                  <th>Website (Crawled)</th>
-                  <th>Status</th>
-                  <th>Detail</th>
-                </tr>
-              </thead>
-              <tbody id="napTableBody"></tbody>
-            </table>
+
+          <div class="preset-bar">
+            <span class="preset-label">Quick Branches:</span>
+            <div id="branchChips" class="preset-buttons">
+              <button type="button" class="btn-preset" data-branch="Restaurants">Restaurants</button>
+              <button type="button" class="btn-preset" data-branch="Installateur / Plumbers">Installateur / Plumbers</button>
+              <button type="button" class="btn-preset" data-branch="Hair Salons">Hair Salons</button>
+              <button type="button" class="btn-preset" data-branch="Dentists">Dentists</button>
+              <button type="button" class="btn-preset" data-branch="Auto Repair">Auto Repair</button>
+              <button type="button" class="btn-preset" data-branch="Cafes">Cafes</button>
+            </div>
           </div>
+
+          <form id="leadsForm" class="audit-form">
+            <div class="form-row leads-row">
+              <div class="field">
+                <label for="leadLocationInput">City / District</label>
+                <input id="leadLocationInput" type="text" value="1020 Wien" placeholder="e.g. 1020 Wien, Graz, Linz" required />
+              </div>
+              <div class="field">
+                <label for="leadBranchInput">Business Branch</label>
+                <input id="leadBranchInput" type="text" value="Restaurants" placeholder="e.g. Restaurants, Installateur" required />
+              </div>
+              <div class="field">
+                <label for="leadLimitSelect">Businesses to Check</label>
+                <select id="leadLimitSelect">
+                  <option value="3">3 (fastest)</option>
+                  <option value="5" selected>5 (recommended)</option>
+                  <option value="6">6 (max)</option>
+                </select>
+              </div>
+              <div class="field field-submit">
+                <button id="findLeadsBtn" type="submit" class="btn-primary">Find &amp; Audit Leads</button>
+              </div>
+            </div>
+          </form>
         </section>
 
-        <!-- Prioritized Issues -->
-        <section class="card">
+        <section id="leadsProgressCard" class="card hidden">
           <div class="section-header">
-            <h2>Prioritized Issues &amp; Business Impact</h2>
-            <span id="issueCountBadge" class="mini-badge"></span>
+            <h2>Live Lead Discovery Progress</h2>
+            <span id="leadsStatusBadge" class="status-pill running">Searching...</span>
           </div>
-          <div id="issuesList" class="issues-list"></div>
-          <p id="dachDisclaimer" class="disclaimer"></p>
+          <ol id="leadsProgressFeed" class="step-feed"></ol>
         </section>
 
-        <!-- Copy-Ready Fix Tabs -->
-        <section class="card">
-          <div class="section-header">
-            <h2>Copy-Ready Fix Patches</h2>
-            <button id="copyActivePatchBtn" class="btn-secondary" type="button">Copy Active Patch</button>
+        <div id="leadsErrorBanner" class="error-banner hidden"></div>
+
+        <section id="leadsResultsSection" class="hidden">
+          <div class="leads-meta-bar">
+            <span id="leadsSourceNote" class="muted-note"></span>
+            <span id="leadsCountBadge" class="mini-badge"></span>
           </div>
-          <div class="tabs" id="patchTabs">
-            <button class="tab active" data-tab="head" type="button">&lt;head&gt; SEO &amp; OG</button>
-            <button class="tab" data-tab="jsonld" type="button">LocalBusiness JSON-LD</button>
-            <button class="tab" data-tab="dach" type="button">DACH Checklist</button>
-            <button class="tab" data-tab="cta" type="button">Contact / tel: CTA HTML</button>
-          </div>
-          <div id="patchCodeWrap" class="patch-code-wrap">
-            <pre><code id="patchCode"></code></pre>
-          </div>
-          <div id="dachChecklistWrap" class="dach-checklist hidden"></div>
+          <div id="leadsGrid" class="leads-grid"></div>
         </section>
       </div>
     </main>
+  </div>
+
+  <!-- Cold Email & Call Script Modal -->
+  <div id="outreachModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="outreachModal"></div>
+    <div class="modal-box">
+      <div class="section-header">
+        <div>
+          <h2 id="outreachModalTitle">Cold Email &amp; Call Script</h2>
+          <p class="muted-note">Draft only — review and send manually from your own email or phone.</p>
+        </div>
+        <button class="btn-ghost" data-close="outreachModal" type="button">Close</button>
+      </div>
+      <div class="tabs" id="outreachLangTabs">
+        <button class="tab active" data-lang="de" type="button">Deutsch (AT/DE)</button>
+        <button class="tab" data-lang="en" type="button">English</button>
+      </div>
+      <div class="outreach-block">
+        <div class="outreach-head">
+          <strong>Email Subject</strong>
+          <button class="btn-secondary" id="copySubjectBtn" type="button">Copy Subject</button>
+        </div>
+        <div id="outreachSubject" class="outreach-pre"></div>
+      </div>
+      <div class="outreach-block">
+        <div class="outreach-head">
+          <strong>Cold Email Draft</strong>
+          <button class="btn-secondary" id="copyEmailBtn" type="button">Copy Email</button>
+        </div>
+        <pre id="outreachEmail" class="outreach-pre"></pre>
+      </div>
+      <div class="outreach-block">
+        <div class="outreach-head">
+          <strong>30-Second Cold Call Opener</strong>
+          <button class="btn-secondary" id="copyCallBtn" type="button">Copy Call Script</button>
+        </div>
+        <pre id="outreachCall" class="outreach-pre"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Debug Logs Modal -->
+  <div id="logsModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="logsModal"></div>
+    <div class="modal-box">
+      <div class="section-header">
+        <div>
+          <h2>Server Debug Logs (Last 50, Sanitized)</h2>
+          <p class="muted-note">API keys and tokens are automatically redacted.</p>
+        </div>
+        <div class="summary-actions">
+          <button class="btn-secondary" id="refreshLogsBtn" type="button">Refresh</button>
+          <button class="btn-secondary" id="copyLogsBtn" type="button">Copy Logs</button>
+          <button class="btn-ghost" data-close="logsModal" type="button">Close</button>
+        </div>
+      </div>
+      <pre id="debugLogsPre" class="logs-pre">Loading...</pre>
+    </div>
   </div>
 
   <script src="/app.js"></script>

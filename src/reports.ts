@@ -1,0 +1,508 @@
+import {
+  AuditResult,
+  CrawlResult,
+  DualReports,
+  FixBundle,
+  MapsListing,
+  PartnerFooter,
+} from "./types";
+
+function esc(str: string | null | undefined): string {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function scoreColor(score: number): string {
+  if (score >= 75) return "#15803d";
+  if (score >= 50) return "#b45309";
+  return "#b91c1c";
+}
+
+function buildPrintStyles(): string {
+  return `
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px 20px 60px;
+      background: #f8fafc;
+      color: #0f172a;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.55;
+    }
+    .sheet {
+      max-width: 880px;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 32px 36px;
+      box-shadow: 0 8px 30px rgba(15, 23, 42, 0.06);
+    }
+    .print-bar {
+      max-width: 880px;
+      margin: 0 auto 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .print-btn {
+      background: #0f172a;
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 18px;
+      margin-bottom: 22px;
+    }
+    .brand-tag {
+      display: inline-block;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-weight: 700;
+      font-size: 0.75rem;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    h1 { margin: 0 0 4px; font-size: 1.55rem; }
+    h2 { margin: 24px 0 10px; font-size: 1.12rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; }
+    .meta { color: #475569; font-size: 0.88rem; margin: 0; }
+    .score-box {
+      text-align: center;
+      min-width: 120px;
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+    }
+    .score-big { font-size: 2rem; font-weight: 800; line-height: 1.1; }
+    .score-sub { font-size: 0.78rem; color: #475569; font-weight: 600; }
+    .summary-box {
+      background: #f8fafc;
+      border-left: 4px solid #0284c7;
+      padding: 14px 16px;
+      border-radius: 8px;
+      margin: 14px 0 20px;
+      font-size: 0.95rem;
+    }
+    .cat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin: 14px 0;
+    }
+    .cat-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 12px 14px;
+      background: #ffffff;
+    }
+    .cat-head { display: flex; justify-content: space-between; font-weight: 700; font-size: 0.9rem; margin-bottom: 6px; }
+    .bar { height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+    .bar-in { height: 100%; border-radius: 999px; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; }
+    .good-box { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 14px; }
+    .bad-box { background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 14px; }
+    .good-box h3, .bad-box h3 { margin: 0 0 8px; font-size: 0.95rem; }
+    ul.clean { margin: 0; padding-left: 18px; font-size: 0.88rem; }
+    ul.clean li { margin-bottom: 5px; }
+    .issue-card {
+      border: 1px solid #e2e8f0;
+      border-left: 4px solid #f59e0b;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      page-break-inside: avoid;
+    }
+    .issue-card.critical { border-left-color: #dc2626; }
+    .issue-card.high { border-left-color: #d97706; }
+    .issue-card.medium { border-left-color: #0284c7; }
+    .sev {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: #e2e8f0;
+      margin-right: 6px;
+    }
+    .critical .sev { background: #fee2e2; color: #b91c1c; }
+    .high .sev { background: #fef3c7; color: #b45309; }
+    .medium .sev { background: #e0f2fe; color: #0369a1; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; margin-top: 8px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+    th { background: #f8fafc; font-size: 0.76rem; text-transform: uppercase; color: #475569; }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 0.78rem;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .partner-footer {
+      margin-top: 26px;
+      padding: 16px 18px;
+      border-radius: 12px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      font-size: 0.88rem;
+    }
+    .disclaimer {
+      margin-top: 18px;
+      font-size: 0.76rem;
+      color: #64748b;
+      border-top: 1px dashed #cbd5e1;
+      padding-top: 10px;
+    }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .print-bar { display: none !important; }
+      .sheet { border: none; box-shadow: none; padding: 12px; max-width: 100%; }
+    }
+    @media (max-width: 680px) {
+      .cat-grid, .two-col { grid-template-columns: 1fr; }
+      .header { flex-direction: column; }
+    }
+  `;
+}
+
+function buildPartnerBlockHtml(partner?: PartnerFooter): string {
+  const hasPartner = Boolean(partner?.name?.trim() || partner?.email?.trim() || partner?.phone?.trim());
+  if (!hasPartner) return "";
+  return `
+    <div class="partner-footer">
+      <strong>Need help fixing these items?</strong><br />
+      ${partner?.name ? `Prepared by: <strong>${esc(partner.name)}</strong><br />` : ""}
+      ${partner?.email ? `Email: ${esc(partner.email)}` : ""}
+      ${partner?.email && partner?.phone ? " · " : ""}
+      ${partner?.phone ? `Phone: ${esc(partner.phone)}` : ""}
+    </div>
+  `;
+}
+
+function buildPartnerBlockMd(partner?: PartnerFooter): string {
+  const hasPartner = Boolean(partner?.name?.trim() || partner?.email?.trim() || partner?.phone?.trim());
+  if (!hasPartner) return "";
+  const parts = [
+    partner?.name ? `**Prepared by:** ${partner.name}` : null,
+    partner?.email ? `**Email:** ${partner.email}` : null,
+    partner?.phone ? `**Phone:** ${partner.phone}` : null,
+  ].filter(Boolean);
+  return `\n---\n### Contact / Partner\n${parts.join(" | ")}\n`;
+}
+
+export function buildDualReports(
+  crawl: CrawlResult,
+  maps: MapsListing,
+  audit: AuditResult,
+  fixes: FixBundle,
+  partner?: PartnerFooter
+): DualReports {
+  const businessTitle = maps.name || audit.extractedNap.name || crawl.rootUrl;
+  const dateStr = new Date().toLocaleDateString("de-AT", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+
+  const allPassed = audit.categories.flatMap((c) => c.passedChecks).slice(0, 8);
+  const topCosting = audit.issues.slice(0, 6);
+
+  // =========================================================================
+  // 1. OWNER REPORT (Plain-language, non-IT)
+  // =========================================================================
+  const ownerHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LokalCheck Owner Report — ${esc(businessTitle)}</title>
+  <style>${buildPrintStyles()}</style>
+</head>
+<body>
+  <div class="print-bar">
+    <span style="font-size:0.86rem;color:#475569;"><strong>LokalCheck</strong> · Business Owner Report (Non-IT Friendly)</span>
+    <button class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+  </div>
+  <article class="sheet">
+    <header class="header">
+      <div>
+        <span class="brand-tag">LokalCheck · Owner Website Health Report</span>
+        <h1>${esc(businessTitle)}</h1>
+        <p class="meta">Website: ${esc(crawl.rootUrl)} · Checked on ${esc(dateStr)}</p>
+      </div>
+      <div class="score-box">
+        <div class="score-big" style="color:${scoreColor(audit.overallScore)}">${audit.overallScore}/100</div>
+        <div class="score-sub">Grade ${esc(audit.grade)}</div>
+      </div>
+    </header>
+
+    <div class="summary-box">
+      <strong>In plain words:</strong> ${esc(fixes.executiveSummary)}
+    </div>
+
+    <h2>Your 4 Website Health Scores</h2>
+    <div class="cat-grid">
+      ${audit.categories
+        .map(
+          (c) => `
+        <div class="cat-card">
+          <div class="cat-head">
+            <span>${esc(c.label)}</span>
+            <span style="color:${scoreColor(c.score)}">${c.score}/100</span>
+          </div>
+          <div class="bar"><div class="bar-in" style="width:${c.score}%;background:${scoreColor(c.score)}"></div></div>
+          <p class="meta" style="margin-top:6px;">${esc(c.summary)}</p>
+        </div>`
+        )
+        .join("")}
+    </div>
+
+    <div class="two-col">
+      <div class="good-box">
+        <h3>What's Working Well</h3>
+        <ul class="clean">
+          ${allPassed.length ? allPassed.map((p) => `<li>${esc(p)}</li>`).join("") : "<li>Website loaded successfully.</li>"}
+        </ul>
+      </div>
+      <div class="bad-box">
+        <h3>What's Costing You Customers Right Now</h3>
+        <ul class="clean">
+          ${topCosting.length ? topCosting.map((i) => `<li><strong>${esc(i.ownerTitle)}</strong></li>`).join("") : "<li>No major customer-blocking issues found!</li>"}
+        </ul>
+      </div>
+    </div>
+
+    <h2>Business Info Match (Google Maps vs. Your Website)</h2>
+    <table>
+      <thead>
+        <tr><th>Detail</th><th>On Google Maps</th><th>On Your Website</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        ${audit.napDiff
+          .map(
+            (r) => `
+          <tr>
+            <td><strong>${esc(r.field)}</strong></td>
+            <td>${esc(r.mapsValue || "—")}</td>
+            <td>${esc(r.websiteValue || "—")}</td>
+            <td>${esc(r.status.replace(/_/g, " "))}</td>
+          </tr>`
+          )
+          .join("")}
+      </tbody>
+    </table>
+
+    <h2>Do This First — Prioritized Action List</h2>
+    ${audit.issues.length === 0
+      ? "<p>Everything looks healthy! Keep your opening hours and contact details updated.</p>"
+      : audit.issues
+          .map(
+            (i, idx) => `
+        <div class="issue-card ${esc(i.severity)}">
+          <div><span class="sev">${idx + 1}. ${esc(i.severity)}</span><strong>${esc(i.ownerTitle)}</strong></div>
+          <p style="margin:6px 0 0;font-size:0.88rem;color:#334155;">${esc(i.ownerExplanation)}</p>
+        </div>`
+          )
+          .join("")}
+
+    ${buildPartnerBlockHtml(partner)}
+    <p class="disclaimer">${esc(audit.dachDisclaimer)}</p>
+  </article>
+</body>
+</html>`;
+
+  const ownerMarkdown = `# LokalCheck — Business Owner Website Health Report
+
+- **Business:** ${businessTitle}
+- **Website:** ${crawl.rootUrl}
+- **Date:** ${dateStr}
+- **Overall Health Score:** **${audit.overallScore}/100 (Grade ${audit.grade})**
+
+## Summary
+${fixes.executiveSummary}
+
+## Your 4 Scores
+${audit.categories.map((c) => `- **${c.label}:** ${c.score}/100 — ${c.summary}`).join("\n")}
+
+## What's Working Well
+${allPassed.map((p) => `- ✓ ${p}`).join("\n") || "- Website is online."}
+
+## What's Costing You Customers Right Now (Do This First)
+${audit.issues.map((i, idx) => `${idx + 1}. **[${i.severity.toUpperCase()}] ${i.ownerTitle}**\n   ${i.ownerExplanation}`).join("\n") || "- No urgent issues found."}
+
+## Business Info Match (Google Maps vs. Website)
+| Detail | Google Maps | Website | Status |
+|---|---|---|---|
+${audit.napDiff.map((r) => `| ${r.field} | ${r.mapsValue || "—"} | ${r.websiteValue || "—"} | ${r.status.replace(/_/g, " ")} |`).join("\n")}
+${buildPartnerBlockMd(partner)}
+> ${audit.dachDisclaimer}
+`;
+
+  // =========================================================================
+  // 2. TECHNICIAN REPORT (Web Developer / Agency Handoff)
+  // =========================================================================
+  const technicianHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LokalCheck Technician Report — ${esc(businessTitle)}</title>
+  <style>${buildPrintStyles()}</style>
+</head>
+<body>
+  <div class="print-bar">
+    <span style="font-size:0.86rem;color:#475569;"><strong>LokalCheck</strong> · Technician / Developer Handoff Report</span>
+    <button class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+  </div>
+  <article class="sheet">
+    <header class="header">
+      <div>
+        <span class="brand-tag">LokalCheck · Technician Handoff Report</span>
+        <h1>${esc(businessTitle)}</h1>
+        <p class="meta">Root URL: ${esc(crawl.rootUrl)} · Provider: ${esc(crawl.provider)} · Pages: ${crawl.pages.length} · ${esc(dateStr)}</p>
+      </div>
+      <div class="score-box">
+        <div class="score-big" style="color:${scoreColor(audit.overallScore)}">${audit.overallScore}/100</div>
+        <div class="score-sub">Grade ${esc(audit.grade)}</div>
+      </div>
+    </header>
+
+    <h2>1. Crawled Pages &amp; HTTP Telemetry</h2>
+    <table>
+      <thead>
+        <tr><th>Role</th><th>URL</th><th>Status</th><th>HTML Size</th><th>Fetch Time</th></tr>
+      </thead>
+      <tbody>
+        ${crawl.pages
+          .map(
+            (p) => `
+          <tr>
+            <td><strong>${esc(p.role)}</strong></td>
+            <td>${esc(p.url)}</td>
+            <td>${p.statusCode}</td>
+            <td>${Math.round(p.htmlBytes / 1024)} KB</td>
+            <td>${p.fetchTimeMs} ms</td>
+          </tr>`
+          )
+          .join("")}
+      </tbody>
+    </table>
+
+    <h2>2. Weighted Category Scores</h2>
+    <table>
+      <thead>
+        <tr><th>Category</th><th>Weight</th><th>Score</th><th>Passed Signals</th></tr>
+      </thead>
+      <tbody>
+        ${audit.categories
+          .map(
+            (c) => `
+          <tr>
+            <td><strong>${esc(c.technicalLabel)}</strong></td>
+            <td>${c.weight}%</td>
+            <td><strong style="color:${scoreColor(c.score)}">${c.score}/100</strong></td>
+            <td>${esc(c.passedChecks.join("; ") || "—")}</td>
+          </tr>`
+          )
+          .join("")}
+      </tbody>
+    </table>
+
+    <h2>3. Google Maps vs. Website NAP Diff</h2>
+    <p class="meta">Source: ${esc(maps.status)} (${esc(maps.provider)}) · Query: ${esc(maps.query)}</p>
+    <table>
+      <thead>
+        <tr><th>Field</th><th>Google Maps</th><th>Website</th><th>Status</th><th>Detail</th></tr>
+      </thead>
+      <tbody>
+        ${audit.napDiff
+          .map(
+            (r) => `
+          <tr>
+            <td><strong>${esc(r.field)}</strong></td>
+            <td>${esc(r.mapsValue || "—")}</td>
+            <td>${esc(r.websiteValue || "—")}</td>
+            <td>${esc(r.status)}</td>
+            <td>${esc(r.detail)}</td>
+          </tr>`
+          )
+          .join("")}
+      </tbody>
+    </table>
+
+    <h2>4. Technical Findings (${audit.issues.length})</h2>
+    ${audit.issues
+      .map(
+        (i) => `
+      <div class="issue-card ${esc(i.severity)}">
+        <div><span class="sev">${esc(i.severity)}</span><strong>[${esc(i.category.toUpperCase())}] ${esc(i.title)}</strong></div>
+        <p style="margin:5px 0 2px;font-size:0.86rem;">${esc(i.explanation)}</p>
+        <p style="margin:0;font-size:0.8rem;color:#475569;"><strong>Impact:</strong> ${esc(i.impact)}${i.evidence ? ` · <strong>Evidence:</strong> ${esc(i.evidence)}` : ""}</p>
+      </div>`
+      )
+      .join("")}
+
+    <h2>5. DACH Legal / Impressum Technical Checklist</h2>
+    <table>
+      <thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead>
+      <tbody>
+        ${fixes.dachChecklist
+          .map(
+            (d) => `
+          <tr>
+            <td><strong>${esc(d.item)}</strong></td>
+            <td>${esc(d.status.toUpperCase())}</td>
+            <td>${esc(d.detail)}</td>
+          </tr>`
+          )
+          .join("")}
+      </tbody>
+    </table>
+
+    <h2>6. Copy-Ready Code Patches</h2>
+    <h3>A. &lt;head&gt; Local SEO &amp; Open Graph</h3>
+    <pre>${esc(fixes.headSeoSnippet)}</pre>
+
+    <h3>B. Reconciled LocalBusiness JSON-LD</h3>
+    <pre>${esc(fixes.localBusinessJsonLd)}</pre>
+
+    <h3>C. Mobile Click-to-Call (tel:) &amp; NAP HTML Block</h3>
+    <pre>${esc(fixes.contactCtaHtml)}</pre>
+
+    ${buildPartnerBlockHtml(partner)}
+    <p class="disclaimer">${esc(audit.dachDisclaimer)}</p>
+  </article>
+</body>
+</html>`;
+
+  const technicianMarkdown = fixes.markdownReport + buildPartnerBlockMd(partner);
+
+  return {
+    ownerHtml,
+    ownerMarkdown,
+    technicianHtml,
+    technicianMarkdown,
+  };
+}

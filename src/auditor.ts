@@ -10,7 +10,7 @@ import {
 } from "./types";
 
 const DACH_DISCLAIMER =
-  "Automated technical & DACH compliance signal check — not formal legal advice (keine Rechtsberatung). Verify Impressum (§ 5 ECG / § 25 MedienG / § 5 DDG) and GDPR disclosures with qualified counsel.";
+  "Automated website & DACH compliance signal check — not formal legal advice (keine Rechtsberatung). Please confirm Impressum (§ 5 ECG / § 25 MedienG / § 5 DDG) and privacy wording with a legal advisor.";
 
 function normalizePhoneDigits(phone: string): string {
   let digits = phone.replace(/\D/g, "");
@@ -74,7 +74,7 @@ function hasLocalBusinessSchema(pages: CrawledPage[]): boolean {
     "cafeorcoffeeshop",
     "bakery",
     "store",
-    "hairSalon",
+    "hairsalon",
     "dentist",
     "physician",
     "barorpub",
@@ -83,7 +83,7 @@ function hasLocalBusinessSchema(pages: CrawledPage[]): boolean {
     "autorepair",
     "healthandbeautybusiness",
     "foodestablishment",
-  ].map((s) => s.toLowerCase());
+  ];
 
   const checkObj = (obj: unknown): boolean => {
     if (!obj || typeof obj !== "object") return false;
@@ -131,7 +131,7 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
   const extractedNap = extractSiteNap(pages);
 
   // =========================================================================
-  // 1. DACH Legal & Trust (30%)
+  // 1. Legal & Trust (Impressum & Privacy) — 30%
   // =========================================================================
   let dachScore = 100;
   const dachPassed: string[] = [];
@@ -142,7 +142,7 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
   const hasDatenschutzLink = home.links.some((l) => /datenschutz|privacy|dsgvo|gdpr/i.test(`${l.href} ${l.text}`));
 
   if (impressumPage && impressumPage.statusCode < 400) {
-    dachPassed.push(`Reachable Impressum page (${impressumPage.url})`);
+    dachPassed.push(`Working Impressum page found (${impressumPage.url})`);
   } else if (hasImpressumLink) {
     dachScore -= 18;
     issues.push({
@@ -152,6 +152,8 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       title: "Impressum link found, but page could not be verified",
       explanation: "Homepage links to an Impressum, yet the target page returned an error or was unreachable during crawl.",
       impact: "Austrian (§ 5 ECG / § 25 MedienG) and German (§ 5 DDG) sites require an easily accessible, working Impressum.",
+      ownerTitle: "Your Impressum link appears broken",
+      ownerExplanation: "Visitors can see an Impressum link, but the page itself did not load properly. In Austria and Germany, a working Impressum is legally required.",
     });
   } else {
     dachScore -= 35;
@@ -161,12 +163,14 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       severity: "critical",
       title: "Missing Impressum link on homepage",
       explanation: "No Impressum / legal disclosure link was found on the homepage or standard /impressum path.",
-      impact: "High Abmahnung / regulatory risk in DACH and hurts local user trust.",
+      impact: "High legal warning (Abmahnung) risk in Austria/Germany and lowers customer trust.",
+      ownerTitle: "Missing Impressum (Legal Notice)",
+      ownerExplanation: "We could not find an Impressum page on your website. Every business website in Austria and Germany must clearly show who runs the business.",
     });
   }
 
   if (datenschutzPage && datenschutzPage.statusCode < 400) {
-    dachPassed.push(`Reachable Datenschutzerklärung (${datenschutzPage.url})`);
+    dachPassed.push(`Working Privacy / Datenschutz page found (${datenschutzPage.url})`);
   } else if (hasDatenschutzLink) {
     dachScore -= 14;
     issues.push({
@@ -176,6 +180,8 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       title: "Privacy / Datenschutz link unreachable",
       explanation: "A Datenschutz link exists, but the destination page could not be fetched cleanly.",
       impact: "GDPR (DSGVO Art. 13) requires an accessible privacy policy on every commercial website.",
+      ownerTitle: "Your Privacy Policy page did not load",
+      ownerExplanation: "Your site has a Datenschutz link, but the page could not be opened. EU privacy rules require a working privacy notice.",
     });
   } else {
     dachScore -= 25;
@@ -186,6 +192,8 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       title: "Missing Datenschutzerklärung (GDPR privacy notice)",
       explanation: "No Datenschutz / Privacy Policy page was discovered from the homepage or /datenschutz.",
       impact: "Mandatory under EU GDPR / DSGVO for all commercial websites.",
+      ownerTitle: "Missing Privacy Policy (Datenschutz)",
+      ownerExplanation: "No privacy notice was found on your website. Every commercial website in the EU needs a clear Datenschutz page linked in the footer.",
     });
   }
 
@@ -197,7 +205,7 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
     legalScopeText
   );
 
-  if (hasAddress) dachPassed.push(`Physical street/postal address detected (${extractedNap.address})`);
+  if (hasAddress) dachPassed.push(`Street/postal address shown (${extractedNap.address})`);
   else {
     dachScore -= 12;
     issues.push({
@@ -207,11 +215,13 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       title: "No physical DACH postal address detected",
       explanation: "Could not detect a street address or postal code (e.g. 1020 Wien) across crawled pages.",
       impact: "Required for DACH Impressum and critical for local Google ranking.",
+      ownerTitle: "Your street address is missing or hard to find",
+      ownerExplanation: "Customers and Google could not clearly read your street address and postal code on your website.",
     });
   }
 
   if (hasContactEmailOrPhone) {
-    dachPassed.push("Direct contact details (email/phone) present");
+    dachPassed.push("Direct contact details (email/phone) shown");
   } else {
     dachScore -= 10;
     issues.push({
@@ -221,6 +231,8 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       title: "Missing direct contact email or phone number",
       explanation: "No email address or phone number was detected on the homepage or Impressum.",
       impact: "§ 5 ECG / § 5 DDG requires rapid electronic contact details, and visitors cannot reach the business.",
+      ownerTitle: "Customers can't easily see your phone or email",
+      ownerExplanation: "We could not find a clear phone number or email address on your main pages, making it harder for new customers to reach you.",
     });
   }
 
@@ -229,7 +241,7 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       [
         extractedNap.uidNumber ? `UID ${extractedNap.uidNumber}` : null,
         extractedNap.firmenbuch ? extractedNap.firmenbuch : null,
-        hasOwnerOrCompany ? "Legal entity / Medieninhaber signal" : null,
+        hasOwnerOrCompany ? "Company / owner details found" : null,
       ]
         .filter(Boolean)
         .join(", ")
@@ -243,6 +255,8 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       title: "No UID/ATU, Firmenbuch (FN), or Medieninhaber disclosure detected",
       explanation: "Common Austrian/German business identifiers (ATU…, FN…, GmbH/e.U./Inhaber) were not found in crawled text.",
       impact: "Commercial SMEs in Austria/Germany should display company form, owner/Medieninhaber, and UID/FN where applicable.",
+      ownerTitle: "Business registration details (UID / owner name) not found",
+      ownerExplanation: "Your Impressum should clearly list your company name, owner, and UID/ATU or Firmenbuch number where applicable.",
     });
   }
 
@@ -258,10 +272,12 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       title: "External Google Fonts loaded from googleapis.com / gstatic.com",
       explanation: "Remote Google Fonts transmit visitor IP addresses to US servers without prior consent.",
       impact: "Frequent source of GDPR warnings in Austria and Germany — self-host fonts locally to eliminate risk.",
+      ownerTitle: "Fonts are loaded from Google servers (privacy risk)",
+      ownerExplanation: "Your website loads fonts directly from Google, which has caused privacy warnings in Austria and Germany. Storing fonts on your own server fixes this permanently.",
       evidence: "fonts.googleapis.com / fonts.gstatic.com detected in HTML",
     });
   } else {
-    dachPassed.push("No remote Google Fonts CDN detected");
+    dachPassed.push("No remote Google Fonts privacy risk detected");
   }
 
   if (trackers.length > 0) {
@@ -273,6 +289,8 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       title: `Third-party trackers detected (${trackers.join(", ")})`,
       explanation: "Analytics or marketing scripts were found in the HTML source.",
       impact: "Ensure opt-in cookie consent (Consent Management) blocks these scripts before user approval under DSGVO/TKG.",
+      ownerTitle: `Tracking tools found (${trackers.join(", ")})`,
+      ownerExplanation: "Your website includes analytics or ad tracking. Make sure your cookie banner asks visitors for permission before these tools run.",
       evidence: trackers.join(", "),
     });
   }
@@ -280,7 +298,7 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
   dachScore = clamp(dachScore);
 
   // =========================================================================
-  // 2. Google Maps vs. Website Consistency (25%)
+  // 2. Google Maps Match — 25%
   // =========================================================================
   const napDiff: NapDiffRow[] = [];
   const mapsPassed: string[] = [];
@@ -289,66 +307,23 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
   const hasMapsData = maps.status !== "skipped" && Boolean(maps.name || maps.address || maps.phone || maps.hours || maps.website);
 
   if (!hasMapsData) {
-    mapsScore = 65; // Neutral baseline when Maps lookup was skipped
+    mapsScore = 65;
     napDiff.push(
-      {
-        field: "Name",
-        mapsValue: null,
-        websiteValue: extractedNap.name,
-        status: "unavailable",
-        detail: "Google Maps data not loaded — configure APIFY_TOKEN or enter Maps details manually.",
-      },
-      {
-        field: "Address",
-        mapsValue: null,
-        websiteValue: extractedNap.address,
-        status: "unavailable",
-        detail: "Google Maps data not loaded.",
-      },
-      {
-        field: "Phone",
-        mapsValue: null,
-        websiteValue: extractedNap.phone,
-        status: "unavailable",
-        detail: "Google Maps data not loaded.",
-      },
-      {
-        field: "Opening Hours",
-        mapsValue: null,
-        websiteValue: extractedNap.hours,
-        status: "unavailable",
-        detail: "Google Maps data not loaded.",
-      },
-      {
-        field: "Website",
-        mapsValue: null,
-        websiteValue: home.url,
-        status: "unavailable",
-        detail: "Google Maps data not loaded.",
-      }
+      { field: "Name", mapsValue: null, websiteValue: extractedNap.name, status: "unavailable", detail: "Google Maps listing not loaded yet." },
+      { field: "Address", mapsValue: null, websiteValue: extractedNap.address, status: "unavailable", detail: "Google Maps listing not loaded yet." },
+      { field: "Phone", mapsValue: null, websiteValue: extractedNap.phone, status: "unavailable", detail: "Google Maps listing not loaded yet." },
+      { field: "Opening Hours", mapsValue: null, websiteValue: extractedNap.hours, status: "unavailable", detail: "Google Maps listing not loaded yet." },
+      { field: "Website", mapsValue: null, websiteValue: home.url, status: "unavailable", detail: "Google Maps listing not loaded yet." }
     );
   } else {
-    // Name check
     if (maps.name && extractedNap.name) {
       const overlap = tokenOverlap(maps.name, `${extractedNap.name} ${home.title} ${home.h1s.join(" ")}`);
       if (overlap >= 0.5) {
-        napDiff.push({
-          field: "Name",
-          mapsValue: maps.name,
-          websiteValue: extractedNap.name,
-          status: "match",
-          detail: "Business name is consistent between Google Maps and website.",
-        });
+        napDiff.push({ field: "Name", mapsValue: maps.name, websiteValue: extractedNap.name, status: "match", detail: "Business name matches Google Maps." });
         mapsPassed.push("Business name matches Google Maps");
       } else {
         mapsScore -= 15;
-        napDiff.push({
-          field: "Name",
-          mapsValue: maps.name,
-          websiteValue: extractedNap.name,
-          status: "mismatch",
-          detail: "Website title/brand differs noticeably from the Google Maps listing name.",
-        });
+        napDiff.push({ field: "Name", mapsValue: maps.name, websiteValue: extractedNap.name, status: "mismatch", detail: "Website name differs from Google Maps listing." });
         issues.push({
           id: "maps-name-mismatch",
           category: "maps",
@@ -356,6 +331,8 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
           title: "Business name differs between Google Maps and website",
           explanation: `Google Maps lists "${maps.name}", while the site header/title shows "${extractedNap.name}".`,
           impact: "Consistent branding strengthens local pack trust and AI entity resolution.",
+          ownerTitle: "Business name doesn't match Google Maps",
+          ownerExplanation: `Google Maps shows "${maps.name}", but your website says "${extractedNap.name}". Using the exact same name helps Google trust your business.`,
         });
       }
     } else {
@@ -364,49 +341,32 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
         mapsValue: maps.name || null,
         websiteValue: extractedNap.name,
         status: maps.name ? "missing_on_site" : "missing_on_maps",
-        detail: maps.name ? "Could not extract a clear brand name from website." : "No name returned from Maps.",
+        detail: maps.name ? "Could not clearly read business name on website." : "No name on Google Maps.",
       });
     }
 
-    // Address check
     if (maps.address && extractedNap.address) {
       const overlap = tokenOverlap(maps.address, allText);
       if (overlap >= 0.5) {
-        napDiff.push({
-          field: "Address",
-          mapsValue: maps.address,
-          websiteValue: extractedNap.address,
-          status: "match",
-          detail: "Street/postal address matches Google Maps.",
-        });
+        napDiff.push({ field: "Address", mapsValue: maps.address, websiteValue: extractedNap.address, status: "match", detail: "Street/postal address matches Google Maps." });
         mapsPassed.push("Address matches Google Maps");
       } else {
         mapsScore -= 25;
-        napDiff.push({
-          field: "Address",
-          mapsValue: maps.address,
-          websiteValue: extractedNap.address,
-          status: "mismatch",
-          detail: "Website address does not match the Google Maps listing.",
-        });
+        napDiff.push({ field: "Address", mapsValue: maps.address, websiteValue: extractedNap.address, status: "mismatch", detail: "Website address differs from Google Maps." });
         issues.push({
           id: "maps-address-mismatch",
           category: "maps",
           severity: "critical",
           title: "Address mismatch between Google Maps and website",
           explanation: `Google Maps shows "${maps.address}", whereas the website shows "${extractedNap.address}".`,
-          impact: "NAP inconsistencies confuse Google Local Search and send walk-in customers to the wrong door.",
+          impact: "Confuses Google Local Search and sends walk-in customers to the wrong door.",
+          ownerTitle: "Your address on Google Maps doesn't match your website",
+          ownerExplanation: `Google Maps lists "${maps.address}", while your website shows "${extractedNap.address}". Customers may drive to the wrong place or doubt if you're still open.`,
         });
       }
     } else if (maps.address && !extractedNap.address) {
       mapsScore -= 22;
-      napDiff.push({
-        field: "Address",
-        mapsValue: maps.address,
-        websiteValue: null,
-        status: "missing_on_site",
-        detail: "Address is on Google Maps but was not found on the crawled website pages.",
-      });
+      napDiff.push({ field: "Address", mapsValue: maps.address, websiteValue: null, status: "missing_on_site", detail: "Shown on Google Maps, missing on website." });
       issues.push({
         id: "maps-address-missing-site",
         category: "maps",
@@ -414,18 +374,13 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
         title: "Google Maps address missing from website",
         explanation: `Google Maps lists "${maps.address}", but no matching address was found on the website.`,
         impact: "Add the exact Maps address to the footer, Kontakt page, and LocalBusiness JSON-LD.",
+        ownerTitle: "Your Google Maps address is missing from your website",
+        ownerExplanation: `Google Maps shows "${maps.address}", but visitors can't see this address on your website.`,
       });
     } else {
-      napDiff.push({
-        field: "Address",
-        mapsValue: null,
-        websiteValue: extractedNap.address,
-        status: "missing_on_maps",
-        detail: "No address provided on Google Maps listing.",
-      });
+      napDiff.push({ field: "Address", mapsValue: null, websiteValue: extractedNap.address, status: "missing_on_maps", detail: "No address on Google Maps." });
     }
 
-    // Phone check
     const allSitePhones = Array.from(new Set(pages.flatMap((p) => [...p.telLinks, ...p.phonesFound])));
     if (maps.phone) {
       const mapsDigits = normalizePhoneDigits(maps.phone);
@@ -434,23 +389,11 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
         return d === mapsDigits || d.endsWith(mapsDigits.slice(-7)) || mapsDigits.endsWith(d.slice(-7));
       });
       if (matchingSitePhone) {
-        napDiff.push({
-          field: "Phone",
-          mapsValue: maps.phone,
-          websiteValue: matchingSitePhone,
-          status: "match",
-          detail: "Normalized phone number matches Google Maps.",
-        });
+        napDiff.push({ field: "Phone", mapsValue: maps.phone, websiteValue: matchingSitePhone, status: "match", detail: "Phone number matches Google Maps." });
         mapsPassed.push("Phone number matches Google Maps");
       } else if (allSitePhones.length > 0) {
         mapsScore -= 25;
-        napDiff.push({
-          field: "Phone",
-          mapsValue: maps.phone,
-          websiteValue: allSitePhones[0],
-          status: "mismatch",
-          detail: "Phone number on website does not match the Google Maps number.",
-        });
+        napDiff.push({ field: "Phone", mapsValue: maps.phone, websiteValue: allSitePhones[0], status: "mismatch", detail: "Website phone differs from Google Maps." });
         issues.push({
           id: "maps-phone-mismatch",
           category: "maps",
@@ -458,16 +401,12 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
           title: "Phone number mismatch between Google Maps and website",
           explanation: `Google Maps lists "${maps.phone}", while the website displays "${allSitePhones[0]}".`,
           impact: "Mismatched phone numbers cause missed calls and hurt local SEO consistency.",
+          ownerTitle: "Different phone numbers on Google Maps and your website",
+          ownerExplanation: `Google Maps shows "${maps.phone}", but your website shows "${allSitePhones[0]}". Customers may call an old or wrong number.`,
         });
       } else {
         mapsScore -= 20;
-        napDiff.push({
-          field: "Phone",
-          mapsValue: maps.phone,
-          websiteValue: null,
-          status: "missing_on_site",
-          detail: "Phone number is on Google Maps but missing on the website.",
-        });
+        napDiff.push({ field: "Phone", mapsValue: maps.phone, websiteValue: null, status: "missing_on_site", detail: "Shown on Google Maps, missing on website." });
         issues.push({
           id: "maps-phone-missing-site",
           category: "maps",
@@ -475,79 +414,45 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
           title: "Google Maps phone number missing from website",
           explanation: `Google Maps lists "${maps.phone}", but no phone number was found on the website.`,
           impact: "Mobile visitors expect a 1-tap tel: link matching Google Maps.",
+          ownerTitle: "Your phone number is missing from your website",
+          ownerExplanation: `Your Google Maps listing has "${maps.phone}", but we didn't find that phone number on your website.`,
         });
       }
     } else {
-      napDiff.push({
-        field: "Phone",
-        mapsValue: null,
-        websiteValue: extractedNap.phone,
-        status: "missing_on_maps",
-        detail: "No phone number returned from Google Maps.",
-      });
+      napDiff.push({ field: "Phone", mapsValue: null, websiteValue: extractedNap.phone, status: "missing_on_maps", detail: "No phone number on Google Maps." });
     }
 
-    // Opening Hours check
     if (maps.hours) {
       if (extractedNap.hours) {
-        napDiff.push({
-          field: "Opening Hours",
-          mapsValue: maps.hours,
-          websiteValue: extractedNap.hours,
-          status: "match",
-          detail: "Opening hours detected on both Google Maps and website (verify exact seasonal hours).",
-        });
+        napDiff.push({ field: "Opening Hours", mapsValue: maps.hours, websiteValue: extractedNap.hours, status: "match", detail: "Opening hours shown on both Google Maps and website." });
         mapsPassed.push("Opening hours published on website");
       } else {
         mapsScore -= 15;
-        napDiff.push({
-          field: "Opening Hours",
-          mapsValue: maps.hours,
-          websiteValue: null,
-          status: "missing_on_site",
-          detail: "Google Maps lists opening hours, but no structured hours were found on the website.",
-        });
+        napDiff.push({ field: "Opening Hours", mapsValue: maps.hours, websiteValue: null, status: "missing_on_site", detail: "Shown on Google Maps, missing on website." });
         issues.push({
           id: "maps-hours-missing-site",
           category: "maps",
           severity: "medium",
           title: "Opening hours missing on website",
           explanation: `Google Maps publishes "${maps.hours}", yet no opening hours pattern was found on the website.`,
-          impact: "Publishing matching hours in HTML and LocalBusiness JSON-LD prevents lost foot traffic.",
+          impact: "Publishing matching hours prevents lost walk-in customers.",
+          ownerTitle: "Opening hours are missing on your website",
+          ownerExplanation: `Google Maps shows your hours ("${maps.hours}"), but visitors on your website can't easily see when you are open.`,
         });
       }
     } else {
-      napDiff.push({
-        field: "Opening Hours",
-        mapsValue: null,
-        websiteValue: extractedNap.hours,
-        status: "missing_on_maps",
-        detail: "No opening hours returned from Google Maps.",
-      });
+      napDiff.push({ field: "Opening Hours", mapsValue: null, websiteValue: extractedNap.hours, status: "missing_on_maps", detail: "No opening hours on Google Maps." });
     }
 
-    // Website URL check
     if (maps.website) {
       const mapsHost = normalizeHost(maps.website);
       const siteHost = normalizeHost(home.url);
       if (mapsHost === siteHost) {
-        napDiff.push({
-          field: "Website",
-          mapsValue: maps.website,
-          websiteValue: home.url,
-          status: "match",
-          detail: "Google Maps links to the exact same domain.",
-        });
-        mapsPassed.push("Website domain matches Google Maps");
+        napDiff.push({ field: "Website", mapsValue: maps.website, websiteValue: home.url, status: "match", detail: "Google Maps links to this exact website." });
+        mapsPassed.push("Website link matches Google Maps");
       } else {
         mapsScore -= 18;
-        napDiff.push({
-          field: "Website",
-          mapsValue: maps.website,
-          websiteValue: home.url,
-          status: "mismatch",
-          detail: `Google Maps points to ${mapsHost} instead of ${siteHost}.`,
-        });
+        napDiff.push({ field: "Website", mapsValue: maps.website, websiteValue: home.url, status: "mismatch", detail: `Google Maps points to ${mapsHost} instead of ${siteHost}.` });
         issues.push({
           id: "maps-website-mismatch",
           category: "maps",
@@ -555,29 +460,25 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
           title: "Website domain mismatch on Google Maps",
           explanation: `Google Maps links to "${maps.website}", while the audited site is "${home.url}".`,
           impact: "Update your Google Business Profile URL so Maps traffic reaches the right site.",
+          ownerTitle: "Google Maps links to a different website address",
+          ownerExplanation: `Your Google Maps button sends customers to "${maps.website}" instead of "${home.url}".`,
         });
       }
     } else {
-      napDiff.push({
-        field: "Website",
-        mapsValue: null,
-        websiteValue: home.url,
-        status: "missing_on_maps",
-        detail: "Google Maps listing has no website URL set.",
-      });
+      napDiff.push({ field: "Website", mapsValue: null, websiteValue: home.url, status: "missing_on_maps", detail: "No website link set on Google Maps." });
     }
   }
 
   mapsScore = clamp(mapsScore);
 
   // =========================================================================
-  // 3. Local SEO & AI-Search Readiness (25%)
+  // 3. Found on Google & AI — 25%
   // =========================================================================
   let seoScore = 100;
   const seoPassed: string[] = [];
 
   if (home.title && home.title.length >= 15 && home.title.length <= 68) {
-    seoPassed.push(`Good <title> length (${home.title.length} chars)`);
+    seoPassed.push(`Clear Google page title (${home.title.length} chars)`);
   } else if (!home.title) {
     seoScore -= 18;
     issues.push({
@@ -586,7 +487,9 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       severity: "critical",
       title: "Missing <title> tag on homepage",
       explanation: "The homepage has no HTML title element.",
-      impact: "Title is the single strongest on-page signal for Google and AI search snippets.",
+      impact: "Title is the strongest on-page signal for Google and AI search snippets.",
+      ownerTitle: "Your website has no Google title",
+      ownerExplanation: "Your homepage doesn't tell Google what your business is called or what you offer, which hurts your ranking.",
     });
   } else {
     seoScore -= 8;
@@ -596,12 +499,14 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       severity: "medium",
       title: `Homepage <title> length suboptimal (${home.title.length} chars)`,
       explanation: `Current title "${home.title}" is outside the ideal 25–65 character window.`,
-      impact: "Include primary service + city/district (e.g. '1020 Wien') for better local CTR.",
+      impact: "Include primary service + city/district (e.g. '1020 Wien') for better local clicks.",
+      ownerTitle: "Your Google title could attract more local clicks",
+      ownerExplanation: `Your current title ("${home.title}") is too short or too long. Adding your main service and city/district helps locals find you.`,
     });
   }
 
   if (home.metaDescription && home.metaDescription.length >= 60 && home.metaDescription.length <= 165) {
-    seoPassed.push(`Meta description present (${home.metaDescription.length} chars)`);
+    seoPassed.push(`Search summary text present (${home.metaDescription.length} chars)`);
   } else if (!home.metaDescription) {
     seoScore -= 14;
     issues.push({
@@ -610,7 +515,9 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       severity: "high",
       title: "Missing meta description",
       explanation: "No <meta name=\"description\"> tag was found on the homepage.",
-      impact: "Search engines will auto-excerpt random page text instead of a compelling local pitch.",
+      impact: "Search engines auto-excerpt random page text instead of a compelling local pitch.",
+      ownerTitle: "Missing Google search summary",
+      ownerExplanation: "When locals see your business on Google, there is no short description explaining why they should click your website.",
     });
   } else {
     seoScore -= 6;
@@ -621,11 +528,13 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       title: `Meta description length suboptimal (${home.metaDescription.length} chars)`,
       explanation: "Aim for 110–155 characters summarizing service, location, and call to action.",
       impact: "Improves click-through rate from local Google results.",
+      ownerTitle: "Google search summary is too short or gets cut off",
+      ownerExplanation: "A crisp 2-sentence summary with your location and services encourages more people to click.",
     });
   }
 
   if (home.h1s.length === 1) {
-    seoPassed.push(`Single clear <h1>: "${home.h1s[0].slice(0, 50)}"`);
+    seoPassed.push(`Clear main headline: "${home.h1s[0].slice(0, 50)}"`);
   } else if (home.h1s.length === 0) {
     seoScore -= 12;
     issues.push({
@@ -634,7 +543,9 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       severity: "high",
       title: "Missing <h1> heading on homepage",
       explanation: "No <h1> element was found on the homepage.",
-      impact: "Hurts both semantic accessibility and search relevance.",
+      impact: "Hurts both readability and search relevance.",
+      ownerTitle: "No clear main headline on your homepage",
+      ownerExplanation: "Your homepage lacks a clear top headline telling visitors and Google what your business does.",
     });
   } else {
     seoScore -= 6;
@@ -645,11 +556,13 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       title: `Multiple <h1> tags found (${home.h1s.length})`,
       explanation: "Homepage contains more than one <h1> heading.",
       impact: "Use a single descriptive <h1> for the primary offering and <h2>/<h3> for sections.",
+      ownerTitle: "Too many main headlines on your homepage",
+      ownerExplanation: "Having one clear main headline makes your page easier to scan for both customers and Google.",
     });
   }
 
   if (home.canonical) {
-    seoPassed.push("Canonical URL tag present");
+    seoPassed.push("Preferred web address configured");
   } else {
     seoScore -= 8;
     issues.push({
@@ -658,12 +571,14 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       severity: "medium",
       title: "Missing canonical URL (<link rel=\"canonical\">)",
       explanation: "No canonical link tag was found on the homepage.",
-      impact: "Prevents duplicate www/non-www or query-parameter indexing.",
+      impact: "Prevents duplicate www/non-www indexing in Google.",
+      ownerTitle: "Preferred web address not set for Google",
+      ownerExplanation: "Adding a simple tag tells Google which version of your web address to rank so you don't split your search strength.",
     });
   }
 
   if (hasLocalBusinessSchema(pages)) {
-    seoPassed.push("LocalBusiness JSON-LD structured data detected");
+    seoPassed.push("Google & AI Business Card (LocalBusiness data) found");
   } else {
     seoScore -= 20;
     issues.push({
@@ -672,13 +587,15 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       severity: "high",
       title: "Missing LocalBusiness JSON-LD structured data",
       explanation: "No Schema.org LocalBusiness (or subtype) JSON-LD block was found.",
-      impact: "Crucial for Google Rich Results and AI search assistants (Grok, ChatGPT, Perplexity) to cite your hours, address, and phone.",
+      impact: "Crucial for Google Rich Results and AI assistants (Grok, ChatGPT, Perplexity) to cite your hours, address, and phone.",
+      ownerTitle: "Missing Google & AI Business Card",
+      ownerExplanation: "Your website is missing the hidden business card that Google and AI assistants read to recommend your shop, hours, and phone number.",
     });
   }
 
   const anyTelLink = pages.some((p) => p.telLinks.length > 0);
   if (anyTelLink) {
-    seoPassed.push("Clickable tel: mobile call CTA present");
+    seoPassed.push("1-tap mobile call button present");
   } else {
     seoScore -= 12;
     issues.push({
@@ -687,12 +604,14 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       severity: "high",
       title: "No clickable tel: call link found",
       explanation: "No <a href=\"tel:...\"> link was detected across crawled pages.",
-      impact: "Over 65% of local SME searches happen on mobile; missing 1-tap calling directly loses leads.",
+      impact: "Over 65% of local searches happen on mobile; missing 1-tap calling directly loses leads.",
+      ownerTitle: "Mobile visitors can't tap your phone number to call",
+      ownerExplanation: "Most local customers visit from their phone. Without a tap-to-call button, many give up instead of typing your number manually.",
     });
   }
 
   if (home.viewport) {
-    seoPassed.push("Mobile viewport meta tag present");
+    seoPassed.push("Mobile-friendly screen scaling enabled");
   } else {
     seoScore -= 12;
     issues.push({
@@ -701,12 +620,14 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       severity: "critical",
       title: "Missing mobile viewport meta tag",
       explanation: "No <meta name=\"viewport\"> tag found on homepage.",
-      impact: "Site will render zoomed-out on phones and fail Google mobile-first indexing.",
+      impact: "Site renders zoomed-out on phones and fails Google mobile-first indexing.",
+      ownerTitle: "Website is not set up properly for smartphones",
+      ownerExplanation: "Your website may look tiny or zoomed-out on mobile phones, causing visitors to leave immediately.",
     });
   }
 
   if (home.ogTags["og:title"] && home.ogTags["og:description"]) {
-    seoPassed.push("Open Graph tags (og:title, og:description) present");
+    seoPassed.push("Clean WhatsApp / social link preview tags present");
   } else {
     seoScore -= 6;
     issues.push({
@@ -715,20 +636,22 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       severity: "medium",
       title: "Incomplete Open Graph social preview tags",
       explanation: "Missing og:title and/or og:description tags.",
-      impact: "Links shared on WhatsApp, LinkedIn, or X will lack a clean preview card.",
+      impact: "Links shared on WhatsApp, LinkedIn, or X lack a clean preview card.",
+      ownerTitle: "No clean preview card when shared on WhatsApp or social media",
+      ownerExplanation: "When customers share your link with friends on WhatsApp or Facebook, it won't display a polished title and description.",
     });
   }
 
   seoScore = clamp(seoScore);
 
   // =========================================================================
-  // 4. Accessibility & Performance Hints (20%)
+  // 4. Mobile & Ease of Use — 20%
   // =========================================================================
   let a11yScore = 100;
   const a11yPassed: string[] = [];
 
   if (home.lang) {
-    a11yPassed.push(`HTML lang attribute set ("${home.lang}")`);
+    a11yPassed.push(`Page language set ("${home.lang}")`);
   } else {
     a11yScore -= 10;
     issues.push({
@@ -738,6 +661,8 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       title: "Missing <html lang> attribute",
       explanation: "The root <html> element has no lang attribute (e.g. lang=\"de-AT\").",
       impact: "Screen readers and translation tools rely on lang for pronunciation.",
+      ownerTitle: "Website language is not declared",
+      ownerExplanation: "Setting your page language (e.g. German/Austria) helps browsers, translation tools, and accessibility readers work properly.",
     });
   }
 
@@ -746,7 +671,7 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
   if (totalImgs > 0) {
     const altPct = Math.round((altImgs / totalImgs) * 100);
     if (altPct >= 90) {
-      a11yPassed.push(`Strong image alt coverage (${altImgs}/${totalImgs}, ${altPct}%)`);
+      a11yPassed.push(`Great image descriptions (${altImgs}/${totalImgs}, ${altPct}%)`);
     } else {
       const penalty = altPct < 50 ? 22 : 12;
       a11yScore -= penalty;
@@ -757,17 +682,19 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
         title: `Low image alt-text coverage (${altImgs}/${totalImgs} images, ${altPct}%)`,
         explanation: `${totalImgs - altImgs} images across crawled pages lack descriptive alt attributes.`,
         impact: "Blocks screen-reader users and wastes local image-search SEO signals.",
+        ownerTitle: `${totalImgs - altImgs} website photos are missing text descriptions`,
+        ownerExplanation: "Adding short photo descriptions helps visually impaired visitors and lets Google show your photos in local image searches.",
       });
     }
   } else {
-    a11yPassed.push("No unlabeled <img> elements found");
+    a11yPassed.push("No unlabeled images found");
   }
 
   const totalInputs = pages.reduce((acc, p) => acc + p.inputsTotal, 0);
   const labeledInputs = pages.reduce((acc, p) => acc + p.inputsWithLabel, 0);
   if (totalInputs > 0) {
     if (labeledInputs === totalInputs) {
-      a11yPassed.push(`All ${totalInputs} form inputs have accessible labels`);
+      a11yPassed.push(`All ${totalInputs} form fields are clearly labeled`);
     } else {
       a11yScore -= 14;
       issues.push({
@@ -777,6 +704,8 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
         title: `${totalInputs - labeledInputs} form inputs missing accessible labels`,
         explanation: "Contact or search inputs lack <label for> or aria-label attributes.",
         impact: "Makes contact forms hard to use with assistive tech and mobile autofill.",
+        ownerTitle: "Contact form fields are missing proper labels",
+        ownerExplanation: "Some fields in your contact form are not properly labeled, which breaks phone autofill and makes inquiries harder.",
       });
     }
   }
@@ -791,14 +720,16 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       title: `${emptyLinks} empty or placeholder links (# / javascript:)`,
       explanation: "Links without valid destinations or accessible text were found.",
       impact: "Confuses keyboard navigation and signals unfinished pages.",
+      ownerTitle: `${emptyLinks} dead or empty buttons/links found`,
+      ownerExplanation: "Some links on your site go nowhere, which can frustrate visitors clicking around on mobile.",
     });
   } else {
-    a11yPassed.push("No empty/broken placeholder links detected");
+    a11yPassed.push("No dead placeholder links detected");
   }
 
   const htmlKb = Math.round(home.htmlBytes / 1024);
   if (htmlKb <= 150) {
-    a11yPassed.push(`Lean homepage HTML payload (${htmlKb} KB)`);
+    a11yPassed.push(`Fast, lightweight homepage (${htmlKb} KB)`);
   } else {
     a11yScore -= htmlKb > 350 ? 18 : 10;
     issues.push({
@@ -808,6 +739,8 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       title: `Heavy homepage HTML payload (${htmlKb} KB)`,
       explanation: "Large inline HTML/CSS slows down initial mobile rendering.",
       impact: "Trim unused inline styles/scripts to improve Largest Contentful Paint (LCP).",
+      ownerTitle: `Homepage is heavy (${htmlKb} KB) and may load slowly on mobile`,
+      ownerExplanation: "Slow mobile pages lose impatient local visitors before they even see your offer.",
     });
   }
 
@@ -820,49 +753,52 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
       title: `${home.renderBlockingScripts} render-blocking scripts in <head>`,
       explanation: "Synchronous <script src> tags without defer/async delay first paint.",
       impact: "Add defer to non-critical scripts for faster mobile load.",
+      ownerTitle: "Scripts are delaying how fast your homepage appears",
+      ownerExplanation: "A small tweak by your web developer can make the page appear noticeably faster on smartphones.",
     });
   } else {
-    a11yPassed.push(`Minimal render-blocking head scripts (${home.renderBlockingScripts})`);
+    a11yPassed.push("Minimal page-blocking scripts");
   }
 
   a11yScore = clamp(a11yScore);
 
-  // =========================================================================
-  // Weighted Overall Score
-  // =========================================================================
   const categories: CategoryScore[] = [
     {
       key: "dach",
-      label: "DACH Legal & Trust",
+      label: "Legal & Trust (Impressum & Privacy)",
+      technicalLabel: "DACH Legal & Trust",
       weight: 30,
       score: dachScore,
-      summary: "Impressum, Datenschutz (DSGVO), legal IDs, and remote font/tracker hygiene.",
+      summary: "Impressum, Datenschutz (GDPR), business details, and privacy hygiene.",
       passedChecks: dachPassed,
     },
     {
       key: "maps",
-      label: "Google Maps Consistency",
+      label: "Google Maps Match",
+      technicalLabel: "Google Maps NAP Consistency",
       weight: 25,
       score: mapsScore,
       summary: hasMapsData
-        ? `Cross-checked website against Google Maps (${maps.status}).`
-        : "Maps lookup skipped — neutral baseline applied.",
+        ? `Compared your website against Google Maps (${maps.status}).`
+        : "Google Maps check not loaded — neutral baseline applied.",
       passedChecks: mapsPassed,
     },
     {
       key: "seo",
-      label: "Local SEO & AI-Search",
+      label: "Found on Google & AI",
+      technicalLabel: "Local SEO & AI-Search Readiness",
       weight: 25,
       score: seoScore,
-      summary: "Title, meta, H1, canonical, LocalBusiness JSON-LD, mobile tel: CTA, and Open Graph.",
+      summary: "Google title, summary, AI business card, mobile call button, and social previews.",
       passedChecks: seoPassed,
     },
     {
       key: "a11y",
-      label: "Accessibility & Speed Hints",
+      label: "Mobile & Ease of Use",
+      technicalLabel: "Accessibility & Performance Hints",
       weight: 20,
       score: a11yScore,
-      summary: "Alt text, form labels, HTML lang, empty links, payload size, and blocking scripts.",
+      summary: "Photo descriptions, contact form labels, clean links, and mobile speed hints.",
       passedChecks: a11yPassed,
     },
   ];
@@ -871,7 +807,6 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
     categories.reduce((acc, c) => acc + (c.score * c.weight) / 100, 0)
   );
 
-  // Sort issues by severity
   const sevRank: Record<string, number> = { critical: 0, high: 1, medium: 2 };
   issues.sort((a, b) => sevRank[a.severity] - sevRank[b.severity]);
 

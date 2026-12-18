@@ -402,6 +402,7 @@ function buildOverpassFilters(branch: string, radius: number, lat: number, lon: 
 
 async function queryOverpass(overpassQuery: string): Promise<OverpassElement[]> {
   const endpoints = [
+    "https://overpass.openstreetmap.fr/api/interpreter",
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
   ];
@@ -411,16 +412,22 @@ async function queryOverpass(overpassQuery: string): Promise<OverpassElement[]> 
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json",
           "User-Agent": "LokalCheck-Hackathon/1.0 (https://github.com/sme-audit-agent)",
         },
         body: `data=${encodeURIComponent(overpassQuery)}`,
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(12000),
       });
       if (!res.ok) {
         logger.warn("leads", `Overpass (${endpoint}) returned HTTP ${res.status}`);
         continue;
       }
-      const data = (await res.json()) as { elements?: OverpassElement[] };
+      const raw = (await res.text()).trim();
+      if (!raw.startsWith("{")) {
+        logger.warn("leads", `Overpass (${endpoint}) returned non-JSON response`);
+        continue;
+      }
+      const data = JSON.parse(raw) as { elements?: OverpassElement[] };
       if (Array.isArray(data.elements)) {
         return data.elements;
       }

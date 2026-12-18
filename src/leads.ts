@@ -412,8 +412,7 @@ async function queryOverpass(overpassQuery: string): Promise<OverpassElement[]> 
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
-          Accept: "application/json",
-          "User-Agent": "LokalCheck-Hackathon/1.0 (https://github.com/sme-audit-agent)",
+          "User-Agent": "LokalCheck-Hackathon/1.0",
         },
         body: `data=${encodeURIComponent(overpassQuery)}`,
         signal: AbortSignal.timeout(12000),

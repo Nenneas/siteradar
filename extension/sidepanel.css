@@ -242,3 +242,32 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
 .contact-item { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(148, 163, 184, 0.14); }
 .contact-item a { color: #38bdf8; text-decoration: none; word-break: break-all; }
 .contact-item a:hover { text-decoration: underline; }
+
+
+/* ==== Custom Dark Scrollbar ==== */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.45) #090d16;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.42) transparent;
+}
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(9, 13, 22, 0.65);
+}
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(100, 116, 139, 0.5), rgba(71, 85, 105, 0.6));
+  border-radius: 999px;
+  border: 2px solid rgba(9, 13, 22, 0.85);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.72), rgba(99, 102, 241, 0.72));
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}

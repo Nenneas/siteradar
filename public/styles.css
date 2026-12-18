@@ -979,3 +979,32 @@ input[type="text"]:focus, select:focus { outline: none; border-color: rgba(56, 1
     padding: 20px 16px 56px;
   }
 }
+
+
+/* ==== Custom Dark Scrollbar ==== */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.45) #090d16;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.42) transparent;
+}
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(9, 13, 22, 0.65);
+}
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(100, 116, 139, 0.5), rgba(71, 85, 105, 0.6));
+  border-radius: 999px;
+  border: 2px solid rgba(9, 13, 22, 0.85);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.72), rgba(99, 102, 241, 0.72));
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}

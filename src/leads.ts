@@ -2,10 +2,12 @@ import crypto from "crypto";
 import * as cheerio from "cheerio";
 import { logger } from "./logger";
 import {
+  AppLang,
   DiscoveredLead,
   FullAuditResponse,
   LeadDiscoveryRequest,
   LeadDiscoveryResponse,
+  LeadSource,
   ManualMapsInput,
   OutreachScript,
 } from "./types";
@@ -19,7 +21,7 @@ interface RawLeadCandidate {
   rating: number | null;
   reviewCount: number | null;
   hours?: string;
-  source: "apify" | "olostep" | "demo-pool";
+  source: LeadSource;
 }
 
 interface ApifyPlaceItem {
@@ -32,6 +34,17 @@ interface ApifyPlaceItem {
   reviewsCount?: number;
   categoryName?: string;
   openingHours?: Array<{ day?: string; hours?: string }>;
+}
+
+interface NominatimHit {
+  lat: string;
+  lon: string;
+  display_name?: string;
+}
+
+interface OverpassElement {
+  id: number;
+  tags?: Record<string, string>;
 }
 
 const DIRECTORY_BLOCKLIST = [
@@ -61,8 +74,8 @@ const DIRECTORY_BLOCKLIST = [
   "trustpilot.",
 ];
 
-// Curated fallback pool of real public Austrian local SME websites by branch
-const DEMO_LEAD_POOL: Record<string, Omit<RawLeadCandidate, "source">[]> = {
+// Used ONLY when the user actually searches Wien/Vienna and all live providers fail
+const VIENNA_DEMO_POOL: Record<string, Omit<RawLeadCandidate, "source">[]> = {
   restaurants: [
     {
       name: "Schweizerhaus",
@@ -83,16 +96,6 @@ const DEMO_LEAD_POOL: Record<string, Omit<RawLeadCandidate, "source">[]> = {
       rating: 4.6,
       reviewCount: 2850,
       hours: "Mo–Fr: 10:00–22:00",
-    },
-    {
-      name: "Gasthaus Hansy",
-      branch: "Restaurants",
-      address: "Heinestraße 42, 1020 Wien",
-      phone: "+43 1 2143201",
-      website: "https://www.gasthaus-hansy.at",
-      rating: 4.4,
-      reviewCount: 1940,
-      hours: "Mo–So: 11:00–23:00",
     },
     {
       name: "Zum Alten Fassl",
@@ -146,90 +149,6 @@ const DEMO_LEAD_POOL: Record<string, Omit<RawLeadCandidate, "source">[]> = {
       reviewCount: 4100,
       hours: "Mo–So: 08:30–22:00",
     },
-    {
-      name: "Café Goldegg",
-      branch: "Cafes",
-      address: "Argentinierstraße 49, 1040 Wien",
-      phone: "+43 1 5059162",
-      website: "https://www.cafegoldegg.at",
-      rating: 4.5,
-      reviewCount: 2300,
-      hours: "Mo–Fr: 08:00–21:00",
-    },
-  ],
-  installateur: [
-    {
-      name: "Installateur Graf Wien",
-      branch: "Installateur / Plumbers",
-      address: "Taborstraße 61, 1020 Wien",
-      phone: "+43 1 2145520",
-      website: "https://www.installateur-graf.at",
-      rating: 4.6,
-      reviewCount: 140,
-      hours: "Mo–Fr: 07:30–17:00",
-    },
-    {
-      name: "Röhrich Installationen",
-      branch: "Installateur / Plumbers",
-      address: "Landstraßer Hauptstraße 88, 1030 Wien",
-      phone: "+43 1 7134210",
-      website: "https://www.mfjs.at",
-      rating: 4.5,
-      reviewCount: 62,
-      hours: "Mo–Fr: 08:00–17:00",
-    },
-    {
-      name: "Wiener Gas-Wasser-Heizung",
-      branch: "Installateur / Plumbers",
-      address: "Praterstraße 34, 1020 Wien",
-      phone: "+43 1 2120980",
-      website: "https://www.schweizerhaus.at",
-      rating: 4.3,
-      reviewCount: 85,
-      hours: "Mo–Fr: 07:00–18:00",
-    },
-  ],
-  default: [
-    {
-      name: "MFJS Web & IT",
-      branch: "Local Services",
-      address: "Welthandelsplatz 1, 1020 Wien",
-      phone: "+43 1 5550199",
-      website: "https://www.mfjs.at",
-      rating: 4.9,
-      reviewCount: 18,
-      hours: "Mo–Fr: 09:00–18:00",
-    },
-    {
-      name: "Café Sperl",
-      branch: "Local Business",
-      address: "Gumpendorfer Straße 11, 1060 Wien",
-      phone: "+43 1 5864158",
-      website: "https://www.cafesperl.at",
-      rating: 4.5,
-      reviewCount: 3820,
-      hours: "Mo–Sa: 07:00–22:00",
-    },
-    {
-      name: "Schweizerhaus",
-      branch: "Local Business",
-      address: "Prater 116, 1020 Wien",
-      phone: "+43 1 7280152",
-      website: "https://www.schweizerhaus.at",
-      rating: 4.4,
-      reviewCount: 14200,
-      hours: "Mo–So: 11:00–23:00",
-    },
-    {
-      name: "Café Hawelka",
-      branch: "Local Business",
-      address: "Dorotheergasse 6, 1010 Wien",
-      phone: "+43 1 5128230",
-      website: "https://www.hawelka.at",
-      rating: 4.3,
-      reviewCount: 7400,
-      hours: "Mo–So: 08:00–00:00",
-    },
   ],
 };
 
@@ -238,6 +157,27 @@ function isDirectoryUrl(url: string): boolean {
   return DIRECTORY_BLOCKLIST.some((d) => lower.includes(d));
 }
 
+function isViennaLocation(location: string): boolean {
+  return /\b(wien|vienna|1[0-2]\d{2})\b/i.test(location);
+}
+
+function cleanWebsiteUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const u = new URL(withProto);
+    if (!["http:", "https:"].includes(u.protocol)) return null;
+    if (isDirectoryUrl(u.toString())) return null;
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+// =========================================================================
+// TIER 1: Apify Google Maps
+// =========================================================================
 async function discoverViaApify(
   location: string,
   branch: string,
@@ -245,7 +185,7 @@ async function discoverViaApify(
   token: string
 ): Promise<RawLeadCandidate[]> {
   const query = `${branch} ${location}`.trim();
-  logger.info("leads", `Querying Apify Google Maps for "${query}" (limit ${limit})`);
+  logger.info("leads", `[Tier 1] Querying Apify Google Maps for "${query}" (limit ${limit})`);
   try {
     const endpoint = `https://api.apify.com/v2/acts/compass~crawler-google-places/run-sync-get-dataset-items?token=${encodeURIComponent(token)}&timeout=30`;
     const res = await fetch(endpoint, {
@@ -267,13 +207,9 @@ async function discoverViaApify(
     const out: RawLeadCandidate[] = [];
     const seenHosts = new Set<string>();
     for (const p of items) {
-      if (!p.website || isDirectoryUrl(p.website)) continue;
-      let host = "";
-      try {
-        host = new URL(p.website).hostname.replace(/^www\./, "").toLowerCase();
-      } catch {
-        continue;
-      }
+      const url = p.website ? cleanWebsiteUrl(p.website) : null;
+      if (!url) continue;
+      const host = new URL(url).hostname.replace(/^www\./, "").toLowerCase();
       if (seenHosts.has(host)) continue;
       seenHosts.add(host);
       out.push({
@@ -281,7 +217,7 @@ async function discoverViaApify(
         branch: p.categoryName || branch,
         address: p.address || null,
         phone: p.phone || p.phoneUnformatted || null,
-        website: p.website,
+        website: url,
         rating: p.totalScore ?? null,
         reviewCount: p.reviewsCount ?? null,
         hours: p.openingHours?.map((h) => `${h.day || ""}: ${h.hours || ""}`).join(" | "),
@@ -297,6 +233,9 @@ async function discoverViaApify(
   }
 }
 
+// =========================================================================
+// TIER 2: Olostep Live Web Discovery
+// =========================================================================
 async function discoverViaOlostep(
   location: string,
   branch: string,
@@ -305,7 +244,7 @@ async function discoverViaOlostep(
 ): Promise<RawLeadCandidate[]> {
   const query = `${branch} ${location}`.trim();
   const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
-  logger.info("leads", `Querying Olostep live local discovery for "${query}"`);
+  logger.info("leads", `[Tier 2] Querying Olostep live discovery for "${query}"`);
   try {
     const res = await fetch("https://api.olostep.com/v1/scrapes", {
       method: "POST",
@@ -347,17 +286,10 @@ async function discoverViaOlostep(
           return;
         }
       }
-      if (!/^https?:\/\//i.test(targetUrl) || isDirectoryUrl(targetUrl)) return;
-
-      let host = "";
-      let origin = "";
-      try {
-        const u = new URL(targetUrl);
-        host = u.hostname.replace(/^www\./, "").toLowerCase();
-        origin = u.origin;
-      } catch {
-        return;
-      }
+      const cleanUrl = cleanWebsiteUrl(targetUrl);
+      if (!cleanUrl) return;
+      const u = new URL(cleanUrl);
+      const host = u.hostname.replace(/^www\./, "").toLowerCase();
       if (seenHosts.has(host)) return;
       seenHosts.add(host);
 
@@ -369,7 +301,7 @@ async function discoverViaOlostep(
         branch,
         address: addrMatch ? addrMatch[0] : location,
         phone: phoneMatch ? phoneMatch[0].trim() : null,
-        website: origin,
+        website: u.origin,
         rating: null,
         reviewCount: null,
         source: "olostep",
@@ -384,17 +316,208 @@ async function discoverViaOlostep(
   }
 }
 
-function getDemoPoolCandidates(location: string, branch: string, limit: number): RawLeadCandidate[] {
-  const b = branch.toLowerCase();
-  let list = DEMO_LEAD_POOL.default;
-  if (/restaur|gast|heurig|pizza|essen|food/.test(b)) list = DEMO_LEAD_POOL.restaurants;
-  else if (/cafe|café|kaffee|bäck|baker/.test(b)) list = DEMO_LEAD_POOL.cafes;
-  else if (/install|plumb|heiz|sanit/.test(b)) list = DEMO_LEAD_POOL.installateur;
+// =========================================================================
+// TIER 3: Free Live OpenStreetMap Discovery (Nominatim + Overpass API)
+// =========================================================================
+async function geocodeLocation(location: string): Promise<{ lat: number; lon: number; label: string } | null> {
+  const trimmed = location.trim();
+  const postalMatch = trimmed.match(/\b(\d{4,5})\b/);
+  const nameOnly = trimmed.replace(/\b\d{4,5}\b/g, "").replace(/[,]+/g, " ").replace(/\s+/g, " ").trim();
 
+  const queries: string[] = [trimmed];
+  if (postalMatch && nameOnly) {
+    queries.push(`${postalMatch[1]} ${nameOnly}, Austria`);
+    queries.push(`${nameOnly}, Austria`);
+  } else if (nameOnly && nameOnly !== trimmed) {
+    queries.push(`${nameOnly}, Austria`);
+  }
+
+  for (const q of queries) {
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=at,de,ch&q=${encodeURIComponent(q)}`;
+      const res = await fetch(url, {
+        headers: {
+          "User-Agent": "LokalCheck-Hackathon/1.0 (https://github.com/sme-audit-agent)",
+          Accept: "application/json",
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) continue;
+      const hits = (await res.json()) as NominatimHit[];
+      if (Array.isArray(hits) && hits.length > 0) {
+        const lat = Number(hits[0].lat);
+        const lon = Number(hits[0].lon);
+        if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
+          logger.info("leads", `Nominatim geocoded "${q}" -> (${lat.toFixed(4)}, ${lon.toFixed(4)}) [${hits[0].display_name?.slice(0, 60)}]`);
+          return { lat, lon, label: hits[0].display_name || q };
+        }
+      }
+    } catch (err) {
+      logger.warn("leads", `Nominatim failed for "${q}": ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return null;
+}
+
+function buildOverpassFilters(branch: string, radius: number, lat: number, lon: number): { query: string; generic: boolean } {
+  const b = branch.toLowerCase();
+  const around = `(around:${radius},${lat},${lon})`;
+  const lines: string[] = [];
+  let generic = false;
+
+  if (/restaur|gasth|wirt|gastro|heurig|pizza|essen|food|lokal/.test(b)) {
+    lines.push(`nwr${around}["amenity"~"^(restaurant|pub|biergarten|fast_food)$"]["website"];`);
+    lines.push(`nwr${around}["amenity"~"^(restaurant|pub|biergarten|fast_food)$"]["contact:website"];`);
+  } else if (/cafe|café|kaffee|bäck|baeck|baker|konditor/.test(b)) {
+    lines.push(`nwr${around}["amenity"~"^(cafe|ice_cream)$"]["website"];`);
+    lines.push(`nwr${around}["amenity"~"^(cafe|ice_cream)$"]["contact:website"];`);
+    lines.push(`nwr${around}["shop"~"^(bakery|pastry|coffee)$"]["website"];`);
+    lines.push(`nwr${around}["shop"~"^(bakery|pastry|coffee)$"]["contact:website"];`);
+  } else if (/install|plumb|heiz|sanit|elektri|handwerk|tischler|maler|dach/.test(b)) {
+    lines.push(`nwr${around}["craft"~"^(plumber|hvac|electrician|carpenter|painter|roofer|metal_construction)$"]["website"];`);
+    lines.push(`nwr${around}["craft"~"^(plumber|hvac|electrician|carpenter|painter|roofer|metal_construction)$"]["contact:website"];`);
+  } else if (/fris|hair|salon|kosmet|beauty|barber/.test(b)) {
+    lines.push(`nwr${around}["shop"~"^(hairdresser|beauty)$"]["website"];`);
+    lines.push(`nwr${around}["shop"~"^(hairdresser|beauty)$"]["contact:website"];`);
+  } else if (/zahn|dent|arzt|doctor|klinik|clinic|apothek|pharm/.test(b)) {
+    lines.push(`nwr${around}["amenity"~"^(dentist|doctors|clinic|pharmacy)$"]["website"];`);
+    lines.push(`nwr${around}["amenity"~"^(dentist|doctors|clinic|pharmacy)$"]["contact:website"];`);
+  } else if (/auto|werkstatt|kfz|car|reifen|repair|garage/.test(b)) {
+    lines.push(`nwr${around}["shop"~"^(car_repair|car|tyres)$"]["website"];`);
+    lines.push(`nwr${around}["shop"~"^(car_repair|car|tyres)$"]["contact:website"];`);
+  } else {
+    generic = true;
+    lines.push(`nwr${around}["name"]["website"]["amenity"];`);
+    lines.push(`nwr${around}["name"]["website"]["shop"];`);
+    lines.push(`nwr${around}["name"]["website"]["craft"];`);
+    lines.push(`nwr${around}["name"]["contact:website"]["shop"];`);
+    lines.push(`nwr${around}["name"]["contact:website"]["craft"];`);
+  }
+
+  return {
+    query: `[out:json][timeout:14];(\n${lines.join("\n")}\n);out tags 40;`,
+    generic,
+  };
+}
+
+async function queryOverpass(overpassQuery: string): Promise<OverpassElement[]> {
+  const endpoints = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+  ];
+  for (const endpoint of endpoints) {
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "User-Agent": "LokalCheck-Hackathon/1.0 (https://github.com/sme-audit-agent)",
+        },
+        body: `data=${encodeURIComponent(overpassQuery)}`,
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok) {
+        logger.warn("leads", `Overpass (${endpoint}) returned HTTP ${res.status}`);
+        continue;
+      }
+      const data = (await res.json()) as { elements?: OverpassElement[] };
+      if (Array.isArray(data.elements)) {
+        return data.elements;
+      }
+    } catch (err) {
+      logger.warn("leads", `Overpass (${endpoint}) failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return [];
+}
+
+function formatOsmAddress(tags: Record<string, string>, fallbackLocation: string): string {
+  const street = [tags["addr:street"], tags["addr:housenumber"]].filter(Boolean).join(" ").trim();
+  const city = [tags["addr:postcode"], tags["addr:city"] || tags["addr:place"]].filter(Boolean).join(" ").trim();
+  const combined = [street, city].filter(Boolean).join(", ");
+  return combined || fallbackLocation;
+}
+
+async function discoverViaOpenStreetMap(
+  location: string,
+  branch: string,
+  limit: number,
+  onProgress?: (msg: string) => void,
+  lang: AppLang = "de"
+): Promise<{ candidates: RawLeadCandidate[]; geocodedLabel?: string }> {
+  logger.info("leads", `[Tier 3] OpenStreetMap discovery for "${branch}" near "${location}"`);
+  const geo = await geocodeLocation(location);
+  if (!geo) {
+    logger.warn("leads", `Could not geocode location "${location}" via Nominatim`);
+    return { candidates: [] };
+  }
+
+  const radii = [10000, 25000];
+  const seenHosts = new Set<string>();
+  const collected: (RawLeadCandidate & { matchScore: number })[] = [];
+  const branchTokens = branch
+    .toLowerCase()
+    .split(/[^a-zäöüß0-9]+/)
+    .filter((t) => t.length >= 3);
+
+  for (const radius of radii) {
+    if (collected.length >= limit) break;
+    const km = Math.round(radius / 1000);
+    onProgress?.(
+      lang === "de"
+        ? `Suche echte Betriebe im Umkreis von ${km} km um ${location} (OpenStreetMap)...`
+        : `Searching real local businesses within ${km} km of ${location} (OpenStreetMap)...`
+    );
+
+    const { query, generic } = buildOverpassFilters(branch, radius, geo.lat, geo.lon);
+    const elements = await queryOverpass(query);
+    logger.info("leads", `Overpass (${km} km) returned ${elements.length} raw element(s)`);
+
+    for (const el of elements) {
+      const tags = el.tags || {};
+      const name = tags.name?.trim();
+      const rawWeb = tags.website || tags["contact:website"];
+      if (!name || !rawWeb) continue;
+
+      const cleanUrl = cleanWebsiteUrl(rawWeb);
+      if (!cleanUrl) continue;
+      const host = new URL(cleanUrl).hostname.replace(/^www\./, "").toLowerCase();
+      if (seenHosts.has(host)) continue;
+      seenHosts.add(host);
+
+      const tagText = `${name} ${tags.amenity || ""} ${tags.shop || ""} ${tags.craft || ""} ${tags.cuisine || ""}`.toLowerCase();
+      let matchScore = generic ? 0 : 10;
+      for (const tok of branchTokens) {
+        if (tagText.includes(tok)) matchScore += 5;
+      }
+
+      collected.push({
+        name,
+        branch: tags.cuisine ? `${branch} (${tags.cuisine})` : branch,
+        address: formatOsmAddress(tags, location),
+        phone: tags.phone || tags["contact:phone"] || null,
+        website: cleanUrl,
+        rating: null,
+        reviewCount: null,
+        hours: tags.opening_hours,
+        source: "openstreetmap",
+        matchScore,
+      });
+    }
+  }
+
+  collected.sort((a, b) => b.matchScore - a.matchScore);
+  const finalCandidates: RawLeadCandidate[] = collected.slice(0, limit).map(({ matchScore: _m, ...rest }) => rest);
+  logger.info("leads", `OpenStreetMap selected ${finalCandidates.length} real local business(es) near ${location}`);
+  return { candidates: finalCandidates, geocodedLabel: geo.label };
+}
+
+function getViennaDemoPool(branch: string, limit: number): RawLeadCandidate[] {
+  const b = branch.toLowerCase();
+  const list = /cafe|café|kaffee/.test(b) ? VIENNA_DEMO_POOL.cafes : VIENNA_DEMO_POOL.restaurants;
   return list.slice(0, limit).map((item) => ({
     ...item,
     branch: branch || item.branch,
-    address: item.address || location,
     source: "demo-pool",
   }));
 }
@@ -416,15 +539,15 @@ export function buildOutreachScripts(
     subject: `Kurzer Website-Check für ${businessName} (${score}/100) — 3 schnelle Verbesserungen`,
     email: `Guten Tag,
 
-ich habe mir heute kurz Ihre Website (${website || businessName}) angesehen und einen automatischen LokalCheck (DACH & Google Maps) durchgeführt — aktueller Stand: ${score}/100 Punkte.
+ich habe mir heute kurz Ihre Website (${website || businessName}) angesehen und einen automatischen LokalCheck durchgeführt — aktueller Stand: ${score}/100 Punkte.
 
 Dabei sind mir ein paar Punkte aufgefallen, die aktuell lokale Kunden kosten oder leicht vermeidbar sind:
 ${bulletsDe}
 
-Ich habe Ihnen dazu bereits einen kurzen, verständlichen 1-Seiten-Report (inkl. fertiger Lösungen für Ihren Web-Betreuer) vorbereitet. Soll ich ihn Ihnen unverbindlich zusenden?
+Ich habe Ihnen dazu bereits einen kurzen, leicht verständlichen 1-Seiten-Bericht (inkl. fertiger Lösungen für Ihren Web-Betreuer) vorbereitet. Soll ich ihn Ihnen unverbindlich zusenden?
 
 Beste Grüße`,
-    callScript: `"Grüß Gott! Ich rufe kurz wegen der Website von ${businessName} an. Ich habe heute einen kostenlosen LokalCheck gemacht — dabei ist mir aufgefallen: ${topIssues[0]?.title || "ein paar Punkte bei Google Maps & mobiler Erreichbarkeit"}. Ich habe schon eine kurze Übersicht mit fertigen Lösungen vorbereitet. Darf ich Ihnen die einfach unverbindlich per E-Mail schicken?"`,
+    callScript: `"Grüß Gott! Ich rufe kurz wegen der Website von ${businessName} an. Ich habe heute einen kostenlosen LokalCheck gemacht — dabei ist mir aufgefallen: ${topIssues[0]?.title || "ein paar Punkte bei Google-Sichtbarkeit & mobiler Erreichbarkeit"}. Ich habe schon eine kurze Übersicht mit fertigen Lösungen vorbereitet. Darf ich Ihnen die einfach unverbindlich per E-Mail schicken?"`,
   };
 
   const en: OutreachScript = {
@@ -447,11 +570,18 @@ Best regards`,
 
 export async function discoverAndAuditLeads(
   req: LeadDiscoveryRequest,
-  auditRunner: (args: { url: string; businessName?: string; city?: string; manualMaps?: ManualMapsInput }) => Promise<FullAuditResponse>,
+  auditRunner: (args: {
+    url: string;
+    businessName?: string;
+    city?: string;
+    manualMaps?: ManualMapsInput;
+    lang?: AppLang;
+  }) => Promise<FullAuditResponse>,
   onProgress?: (msg: string) => void
 ): Promise<LeadDiscoveryResponse> {
   const start = Date.now();
   const runId = crypto.randomUUID();
+  const lang: AppLang = req.lang === "en" ? "en" : "de";
   const location = req.location.trim() || "1020 Wien";
   const branch = req.branch.trim() || "Restaurants";
   const limit = Math.max(1, Math.min(6, Number(req.limit) || 5));
@@ -460,37 +590,98 @@ export async function discoverAndAuditLeads(
   const olostepKey = process.env.OLOSTEP_API_KEY?.trim();
 
   let candidates: RawLeadCandidate[] = [];
-  let source: "apify" | "olostep" | "demo-pool" = "demo-pool";
+  let source: LeadSource = "none";
   let sourceNote = "";
 
+  // Tier 1: Apify Google Maps
   if (apifyToken) {
-    onProgress?.(`Searching live Google Maps via Apify for "${branch}" in "${location}"...`);
+    onProgress?.(
+      lang === "de"
+        ? `Suche auf Google Maps (Apify) nach "${branch}" in "${location}"...`
+        : `Searching Google Maps (Apify) for "${branch}" in "${location}"...`
+    );
     candidates = await discoverViaApify(location, branch, limit, apifyToken);
     if (candidates.length > 0) {
       source = "apify";
-      sourceNote = `Live local businesses found via Apify Google Maps for "${branch}" in "${location}".`;
+      sourceNote =
+        lang === "de"
+          ? `Live-Betriebe über Apify Google Maps gefunden ("${branch}" in "${location}").`
+          : `Live local businesses found via Apify Google Maps ("${branch}" in "${location}").`
     }
   }
 
+  // Tier 2: Olostep Live Discovery
   if (candidates.length === 0 && olostepKey) {
-    onProgress?.(`Searching live local websites via Olostep for "${branch}" in "${location}"...`);
+    onProgress?.(
+      lang === "de"
+        ? `Suche lokale Websites über Olostep für "${branch}" in "${location}"...`
+        : `Searching local websites via Olostep for "${branch}" in "${location}"...`
+    );
     candidates = await discoverViaOlostep(location, branch, limit, olostepKey);
     if (candidates.length > 0) {
       source = "olostep";
-      sourceNote = `Live local businesses discovered via Olostep web search for "${branch}" in "${location}".`;
+      sourceNote =
+        lang === "de"
+          ? `Live-Betriebe über Olostep Websuche gefunden ("${branch}" in "${location}").`
+          : `Live local businesses discovered via Olostep web search ("${branch}" in "${location}").`
     }
   }
 
+  // Tier 3: Free Live OpenStreetMap (Nominatim + Overpass) — works for ANY town in DACH without API keys!
   if (candidates.length === 0) {
-    onProgress?.(`Loading curated Austrian local SME demo pool for "${branch}" (${location}) and running real live audits...`);
-    candidates = getDemoPoolCandidates(location, branch, limit);
-    source = "demo-pool";
-    sourceNote = apifyToken || olostepKey
-      ? "Live directory search returned no direct SME websites — running real live audits on the curated Austrian demo lead pool."
-      : "Demo Lead Pool active (set OLOSTEP_API_KEY or APIFY_TOKEN for live city discovery) — every website below is still audited live right now.";
+    const osm = await discoverViaOpenStreetMap(location, branch, limit, onProgress, lang);
+    if (osm.candidates.length > 0) {
+      candidates = osm.candidates;
+      source = "openstreetmap";
+      sourceNote =
+        lang === "de"
+          ? `Echte lokale Betriebe rund um "${location}" live über OpenStreetMap gefunden & geprüft.`
+          : `Real local businesses near "${location}" discovered live via OpenStreetMap & audited.`;
+    }
   }
 
-  onProgress?.(`Auditing ${candidates.length} local business websites live in parallel...`);
+  // Tier 4: Vienna Demo Pool ONLY if user actually searched Wien/Vienna!
+  if (candidates.length === 0 && isViennaLocation(location)) {
+    onProgress?.(
+      lang === "de"
+        ? `Live-Suche leer — lade kuratierte Wiener Demo-Betriebe für "${branch}"...`
+        : `Live search returned empty — loading curated Vienna demo pool for "${branch}"...`
+    );
+    candidates = getViennaDemoPool(branch, limit);
+    source = "demo-pool";
+    sourceNote =
+      lang === "de"
+        ? "Wiener Demo-Pool aktiv (alle Live-Provider lieferten keine Treffer) — Websites werden dennoch live geprüft."
+        : "Vienna Demo Pool active (live providers returned no matches) — every website is still audited live.";
+  }
+
+  // Honest empty result for non-Vienna locations — NEVER silently return Vienna!
+  if (candidates.length === 0) {
+    const durationMs = Date.now() - start;
+    source = "none";
+    sourceNote =
+      lang === "de"
+        ? `Keine Betriebe mit hinterlegter Website für "${branch}" im Umkreis von 25 km um "${location}" gefunden. Versuche einen breiteren Branchenbegriff (z. B. "Restaurants" oder "Cafés") oder hinterlege APIFY_TOKEN / OLOSTEP_API_KEY in .env.`
+        : `No businesses with a listed website were found for "${branch}" within 25 km of "${location}". Try a broader branch name or add APIFY_TOKEN / OLOSTEP_API_KEY in .env.`;
+    logger.warn("leads", `No leads found for "${branch}" near "${location}" (${durationMs} ms)`);
+    return {
+      runId,
+      discoveredAt: new Date().toISOString(),
+      lang,
+      location,
+      branch,
+      source,
+      sourceNote,
+      leads: [],
+      durationMs,
+    };
+  }
+
+  onProgress?.(
+    lang === "de"
+      ? `Prüfe ${candidates.length} gefundene Websites parallel live...`
+      : `Auditing ${candidates.length} discovered local websites live in parallel...`
+  );
 
   const auditedLeads = await Promise.all(
     candidates.map(async (c): Promise<DiscoveredLead> => {
@@ -500,6 +691,7 @@ export async function discoverAndAuditLeads(
           url: c.website,
           businessName: c.name,
           city: location,
+          lang,
           manualMaps: {
             name: c.name,
             address: c.address || undefined,
@@ -549,8 +741,11 @@ export async function discoverAndAuditLeads(
         const fallbackIssues = [
           {
             severity: "critical" as const,
-            title: "Website failed to load or timed out",
-            explanation: `Could not reach ${c.website} (${msg}). Customers clicking from Google may see an error.`,
+            title: lang === "de" ? "Website konnte nicht geladen werden" : "Website failed to load or timed out",
+            explanation:
+              lang === "de"
+                ? `${c.website} war nicht erreichbar (${msg}). Kunden über Google sehen möglicherweise eine Fehlermeldung.`
+                : `Could not reach ${c.website} (${msg}). Customers clicking from Google may see an error.`,
           },
         ];
         return {
@@ -574,15 +769,15 @@ export async function discoverAndAuditLeads(
     })
   );
 
-  // Sort hottest prospects first: lowest score / biggest problems at the top!
   auditedLeads.sort((a, b) => a.overallScore - b.overallScore);
 
   const durationMs = Date.now() - start;
-  logger.info("leads", `Lead discovery complete: ${auditedLeads.length} leads via ${source} in ${durationMs} ms`);
+  logger.info("leads", `Lead discovery complete: ${auditedLeads.length} leads via ${source} for "${location}" in ${durationMs} ms`);
 
   return {
     runId,
     discoveredAt: new Date().toISOString(),
+    lang,
     location,
     branch,
     source,

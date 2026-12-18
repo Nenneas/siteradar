@@ -1,12 +1,199 @@
+let currentLang = localStorage.getItem("lokalcheck_lang") === "en" ? "en" : "de";
 let latestResult = null;
+let latestLeadsResponse = null;
 let latestLeads = [];
 let activeTab = "head";
 let activeEventSource = null;
 let activeLeadsES = null;
 let currentOutreachLead = null;
-let outreachLang = "de";
+let outreachLang = currentLang;
 
 const $ = (id) => document.getElementById(id);
+
+const I18N = {
+  de: {
+    subtitle: "Website-Check & Lösungs-Agent für lokale Betriebe · DACH & Google Maps",
+    debugLogs: "Debug-Logs",
+    tabAudit: "Eine Website prüfen",
+    tabLeads: "Lokale Kunden finden (Ort + Branche)",
+    demoLabel: "1-Klick Live-Demo:",
+    urlLabel: "Website-Adresse (URL)",
+    bizLabel: "Firmenname",
+    forMaps: "(für Google Maps)",
+    bizPlaceholder: "z. B. Café Sperl",
+    cityLabel: "Ort / PLZ",
+    optional: "(optional)",
+    cityPlaceholder: "z. B. 4150 Rohrbach",
+    checkBtn: "Website prüfen",
+    manualMapsSummary: "Google-Maps-Daten manuell eingeben (optional — für Abgleich ohne Apify)",
+    mmNamePh: "Firmenname auf Google Maps",
+    mmAddrPh: "Adresse (z. B. Hauptplatz 1, 4150 Rohrbach)",
+    mmPhonePh: "Telefon (z. B. +43 7289 ...)",
+    mmHoursPh: "Öffnungszeiten (z. B. Mo–Fr: 09:00–18:00)",
+    mmWebPh: "Website-URL auf Maps",
+    liveProgress: "Live-Fortschritt",
+    summaryTitle: "Website-Gesundheit im Überblick",
+    reportCreatorTitle: "Berichts-Ersteller (fertig zum Versenden an Kunden & Partner)",
+    reportCreatorSub: "Erstelle einen leicht verständlichen Bericht für den Betriebsinhaber oder eine vollständige Übergabe für den Web-Entwickler.",
+    partnerNamePh: "Optional: Dein Name / Firma (Fußzeile)",
+    partnerEmailPh: "Optional: Deine E-Mail",
+    partnerPhonePh: "Optional: Deine Telefonnummer",
+    ownerTag: "Für Betriebsinhaber",
+    ownerReportTitle: "Inhaber-Bericht (ohne IT-Fachsprache)",
+    ownerReportDesc: "Klare Gesamtbewertung, was gut läuft vs. was aktuell Kunden kostet, und eine einfache Prioritätenliste.",
+    techTag: "Für Web-Entwickler",
+    techReportTitle: "Techniker-Bericht (Agentur-Übergabe)",
+    techReportDesc: "Geprüfte URLs, HTTP-Status, fehlende Tags, Google-Maps-Abgleich und fertige HTML-/JSON-LD-Codebausteine.",
+    openPdfBtn: "Druckansicht / PDF öffnen",
+    dlMdBtn: ".md herunterladen",
+    matchTitle: "Unternehmensdaten-Abgleich (Google Maps vs. Website)",
+    colDetail: "Angabe",
+    colMaps: "Google Maps / Eintrag",
+    colSite: "Auf Website",
+    colStatus: "Abgleich",
+    colNote: "Hinweis",
+    issuesTitle: "Was verbessert werden sollte (priorisiert)",
+    issuesSub: "Nach Kunden- und Rechtswirkung sortiert — oberste Punkte zuerst beheben.",
+    showTechWording: "Technische Details anzeigen",
+    patchesTitle: "Fertige Code-Lösungen (für Website / Entwickler)",
+    copyPatchBtn: "Aktive Lösung kopieren",
+    patchTabHead: "Google- & WhatsApp-Tags",
+    patchTabJsonLd: "Google- & KI-Visitenkarte",
+    patchTabDach: "Rechts-Checkliste",
+    patchTabCta: "Handy-Anrufbutton HTML",
+    leadsHeading: "Lokale Betriebe mit Website-Potenzial finden",
+    leadsSub: "Gib Ort/PLZ und Branche ein (funktioniert in ganz Österreich/DACH live über OpenStreetMap, Olostep oder Apify). Betriebe mit dem größten Bedarf stehen ganz oben.",
+    quickBranches: "Branchen-Auswahl:",
+    leadLocLabel: "Ort / PLZ / Stadt",
+    leadLocPh: "z. B. 4150 Rohrbach, Ulrichsberg 4161, 1020 Wien",
+    leadBranchLabel: "Branche",
+    leadBranchPh: "z. B. Restaurants, Installateur, Friseur",
+    leadLimitLabel: "Anzahl Betriebe",
+    findLeadsBtn: "Betriebe suchen & prüfen",
+    leadsProgTitle: "Live-Fortschritt Kundensuche",
+    outreachNote: "Nur Entwurf — bitte prüfen und selbst aus dem eigenen E-Mail-Programm oder per Telefon senden.",
+    closeBtn: "Schließen",
+    emailSubjectLbl: "E-Mail-Betreff",
+    emailDraftLbl: "E-Mail-Entwurf",
+    callScriptLbl: "30-Sekunden-Telefon-Einstieg",
+    copyBtn: "Kopieren",
+    copied: "Kopiert!",
+    logsTitle: "Server Debug-Logs (letzte 50, bereinigt)",
+    logsSub: "API-Keys und Tokens werden automatisch unkenntlich gemacht.",
+    refreshBtn: "Aktualisieren",
+    copyLogsBtn: "Logs kopieren",
+    branches: ["Restaurants", "Installateur", "Friseur", "Zahnarzt", "Autowerkstatt", "Cafés"],
+    gradeWord: "Note",
+    pagesChecked: "Seite(n) geprüft",
+    itemsWord: "Punkt(e)",
+    noIssues: "Keine Probleme gefunden — sehr gut!",
+    addrLbl: "Adresse",
+    phoneLbl: "Telefon",
+    webLbl: "Website",
+    notListed: "Nicht angegeben",
+    topProblems: "Wichtigste gefundene Probleme:",
+    openFullAudit: "Vollen Check & Berichte öffnen",
+    outreachBtn: "E-Mail & Telefon-Skript",
+    running: "Läuft...",
+    done: "Fertig",
+    searching: "Suche & prüfe...",
+    foundLeads: (n, s) => `${n} Betrieb(e) geprüft (${s}s)`,
+    sourceWord: "Quelle",
+  },
+  en: {
+    subtitle: "Local Business Website Health & Fix Agent · DACH & Google Maps",
+    debugLogs: "Debug Logs",
+    tabAudit: "Audit One Website",
+    tabLeads: "Find Local Leads (City + Branch)",
+    demoLabel: "1-Click Live Demo:",
+    urlLabel: "Website Address (URL)",
+    bizLabel: "Business Name",
+    forMaps: "(for Google Maps)",
+    bizPlaceholder: "e.g. Café Sperl",
+    cityLabel: "City / Postal Code",
+    optional: "(optional)",
+    cityPlaceholder: "e.g. 4150 Rohrbach",
+    checkBtn: "Check Website",
+    manualMapsSummary: "Enter Google Maps info manually (optional — test Business Info Match without Apify)",
+    mmNamePh: "Google Maps Name",
+    mmAddrPh: "Address (e.g. Hauptplatz 1, 4150 Rohrbach)",
+    mmPhonePh: "Phone (e.g. +43 7289 ...)",
+    mmHoursPh: "Opening Hours (e.g. Mo–Fr: 09:00–18:00)",
+    mmWebPh: "Website URL on Maps",
+    liveProgress: "Live Progress",
+    summaryTitle: "Website Health Summary",
+    reportCreatorTitle: "Report Creator (Ready to Send to Customer or Partner)",
+    reportCreatorSub: "Generate a plain-language report for the business owner or a full technical handoff for a web developer.",
+    partnerNamePh: "Optional: Your Name / Agency (footer)",
+    partnerEmailPh: "Optional: Your Email",
+    partnerPhonePh: "Optional: Your Phone",
+    ownerTag: "For Business Owners",
+    ownerReportTitle: "Owner Report (Non-IT Friendly)",
+    ownerReportDesc: "Clear health score, what's working vs. what's costing customers right now, and a simple 'Do This First' list.",
+    techTag: "For Web Developers",
+    techReportTitle: "Technician Report (Agency Handoff)",
+    techReportDesc: "Crawled URLs, HTTP statuses, exact missing tags, Google Maps NAP diff, and copy-ready HTML / JSON-LD fix snippets.",
+    openPdfBtn: "Open Printable / PDF",
+    dlMdBtn: "Download .md",
+    matchTitle: "Business Info Match (Google Maps vs. Website)",
+    colDetail: "Detail",
+    colMaps: "Google Maps / Listing",
+    colSite: "On Website",
+    colStatus: "Match",
+    colNote: "Note",
+    issuesTitle: "What Needs Fixing (Prioritized)",
+    issuesSub: "Sorted by customer and legal impact — fix top items first.",
+    showTechWording: "Show technical wording",
+    patchesTitle: "Ready-to-Paste Fixes (For Website / Developer)",
+    copyPatchBtn: "Copy Active Fix",
+    patchTabHead: "Google & Social Tags",
+    patchTabJsonLd: "Google & AI Business Card",
+    patchTabDach: "Legal Checklist",
+    patchTabCta: "Mobile Call Button HTML",
+    leadsHeading: "Find Local Businesses With Weak Websites",
+    leadsSub: "Enter any town/postal code and branch (works live across Austria/DACH via OpenStreetMap, Olostep, or Apify). Biggest opportunities appear at the top.",
+    quickBranches: "Quick Branches:",
+    leadLocLabel: "City / Town / Postal Code",
+    leadLocPh: "e.g. 4150 Rohrbach, Ulrichsberg 4161, 1020 Wien",
+    leadBranchLabel: "Business Branch",
+    leadBranchPh: "e.g. Restaurants, Plumbers, Hair Salons",
+    leadLimitLabel: "Businesses to Check",
+    findLeadsBtn: "Find & Audit Leads",
+    leadsProgTitle: "Live Lead Discovery Progress",
+    outreachNote: "Draft only — review and send manually from your own email or phone.",
+    closeBtn: "Close",
+    emailSubjectLbl: "Email Subject",
+    emailDraftLbl: "Cold Email Draft",
+    callScriptLbl: "30-Second Cold Call Opener",
+    copyBtn: "Copy",
+    copied: "Copied!",
+    logsTitle: "Server Debug Logs (Last 50, Sanitized)",
+    logsSub: "API keys and tokens are automatically redacted.",
+    refreshBtn: "Refresh",
+    copyLogsBtn: "Copy Logs",
+    branches: ["Restaurants", "Installateur / Plumbers", "Hair Salons", "Dentists", "Auto Repair", "Cafes"],
+    gradeWord: "Grade",
+    pagesChecked: "page(s) checked",
+    itemsWord: "item(s)",
+    noIssues: "No issues found — great job!",
+    addrLbl: "Address",
+    phoneLbl: "Phone",
+    webLbl: "Website",
+    notListed: "Not listed",
+    topProblems: "Top Problems Found:",
+    openFullAudit: "Open Full Audit & Reports",
+    outreachBtn: "Cold Email & Call Script",
+    running: "Checking...",
+    done: "Complete",
+    searching: "Searching & Auditing...",
+    foundLeads: (n, s) => `Found ${n} lead(s) (${s}s)`,
+    sourceWord: "Source",
+  },
+};
+
+function t(key) {
+  return I18N[currentLang][key];
+}
 
 function escapeHtml(str) {
   return String(str || "")
@@ -14,6 +201,44 @@ function escapeHtml(str) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function applyUiLanguage() {
+  document.documentElement.lang = currentLang;
+  $("langDeBtn").classList.toggle("active", currentLang === "de");
+  $("langEnBtn").classList.toggle("active", currentLang === "en");
+
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const k = el.dataset.i18n;
+    if (typeof I18N[currentLang][k] === "string") {
+      el.textContent = I18N[currentLang][k];
+    }
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+    const k = el.dataset.i18nPlaceholder;
+    if (typeof I18N[currentLang][k] === "string") {
+      el.placeholder = I18N[currentLang][k];
+    }
+  });
+
+  // Render localized quick branch chips
+  $("branchChips").innerHTML = I18N[currentLang].branches
+    .map((b) => `<button type="button" class="btn-preset" data-branch="${escapeHtml(b)}">${escapeHtml(b)}</button>`)
+    .join("");
+
+  outreachLang = currentLang;
+  document.querySelectorAll("#outreachLangTabs .tab").forEach((tab) => {
+    tab.classList.toggle("active", tab.dataset.lang === outreachLang);
+  });
+
+  if (latestResult) renderResult(latestResult);
+  if (latestLeadsResponse) renderLeads(latestLeadsResponse);
+}
+
+function setLanguage(lang) {
+  currentLang = lang === "en" ? "en" : "de";
+  localStorage.setItem("lokalcheck_lang", currentLang);
+  applyUiLanguage();
 }
 
 function switchMode(mode) {
@@ -25,6 +250,7 @@ function switchMode(mode) {
 }
 
 async function init() {
+  applyUiLanguage();
   try {
     const [healthRes, presetRes] = await Promise.all([
       fetch("/api/health").then((r) => r.json()),
@@ -32,13 +258,13 @@ async function init() {
     ]);
 
     const pills = [
-      ["Grok AI", healthRes.providers?.grok],
+      ["Grok", healthRes.providers?.grok],
       ["Olostep", healthRes.providers?.olostep],
       ["Apify", healthRes.providers?.apify],
-      ["Langfuse", healthRes.providers?.langfuse],
+      ["OSM", true],
     ];
     $("providerPills").innerHTML = pills
-      .map(([name, on]) => `<span class="pill ${on ? "on" : ""}">${name}: ${on ? "Live" : "Fallback"}</span>`)
+      .map(([name, on]) => `<span class="pill ${on ? "on" : ""}">${name}: ${on ? "Live" : "Off"}</span>`)
       .join("");
 
     const presets = presetRes.presets || [];
@@ -118,11 +344,11 @@ function startAudit() {
   $("resultsArea").classList.add("hidden");
   $("stepsCard").classList.remove("hidden");
   $("stepFeed").innerHTML = "";
-  $("runStatusBadge").textContent = "Checking...";
+  $("runStatusBadge").textContent = t("running");
   $("runStatusBadge").className = "status-pill running";
   $("runBtn").disabled = true;
 
-  const params = new URLSearchParams({ url });
+  const params = new URLSearchParams({ url, lang: currentLang });
   const biz = $("businessInput").value.trim();
   const city = $("cityInput").value.trim();
   if (biz) params.set("businessName", biz);
@@ -144,17 +370,15 @@ function startAudit() {
     es.close();
     activeEventSource = null;
     $("runBtn").disabled = false;
-    $("runStatusBadge").textContent = "Complete";
+    $("runStatusBadge").textContent = t("done");
     $("runStatusBadge").className = "status-pill done";
     renderResult(data);
   });
 
   es.addEventListener("error", (ev) => {
-    let msg = "Could not complete check. Make sure the website URL is reachable.";
+    let msg = currentLang === "de" ? "Prüfung fehlgeschlagen. Bitte prüfen, ob die Website erreichbar ist." : "Could not complete check. Make sure the website URL is reachable.";
     if (ev.data) {
-      try {
-        msg = JSON.parse(ev.data).error || msg;
-      } catch {}
+      try { msg = JSON.parse(ev.data).error || msg; } catch {}
     }
     es.close();
     activeEventSource = null;
@@ -175,9 +399,9 @@ function renderIssues() {
   if (!latestResult) return;
   const showTech = $("techDetailsToggle").checked;
   const issues = latestResult.audit.issues;
-  $("issueCountBadge").textContent = `${issues.length} item(s)`;
+  $("issueCountBadge").textContent = `${issues.length} ${t("itemsWord")}`;
   if (issues.length === 0) {
-    $("issuesList").innerHTML = `<p class="muted-note">No issues found — great job!</p>`;
+    $("issuesList").innerHTML = `<p class="muted-note">${escapeHtml(t("noIssues"))}</p>`;
     return;
   }
   $("issuesList").innerHTML = issues
@@ -204,12 +428,12 @@ function renderResult(data) {
 
   $("overallScoreVal").textContent = audit.overallScore;
   $("scoreRing").style.setProperty("--pct", `${audit.overallScore}%`);
-  $("gradeBadge").textContent = `Grade ${audit.grade}`;
-  $("crawlMeta").textContent = `${crawl.pages.length} page(s) checked · ${crawl.durationMs} ms`;
+  $("gradeBadge").textContent = `${t("gradeWord")} ${audit.grade}`;
+  $("crawlMeta").textContent = `${crawl.pages.length} ${t("pagesChecked")} · ${crawl.durationMs} ms`;
 
   $("execSummary").textContent = fixes.executiveSummary;
   $("fixGenBadge").textContent =
-    fixes.generator === "grok" ? `Grok AI (${fixes.model})` : "LokalCheck Fix Engine";
+    fixes.generator === "grok" ? `Grok AI (${fixes.model})` : "LokalCheck Engine";
 
   $("categoryBars").innerHTML = audit.categories
     .map(
@@ -230,7 +454,7 @@ function renderResult(data) {
   $("mapsStatusBadge").textContent = maps.status === "live" ? "Live Google Maps" : maps.status;
   $("mapsNote").textContent =
     maps.note ||
-    (maps.rating ? `Google Rating: ${maps.rating}★ (${maps.reviewCount || 0} reviews)` : `Matched query: ${maps.query}`);
+    (maps.rating ? `Rating: ${maps.rating}★ (${maps.reviewCount || 0})` : `Query: ${maps.query}`);
 
   $("napTableBody").innerHTML = audit.napDiff
     .map(
@@ -289,7 +513,6 @@ function renderActivePatch() {
 async function getFreshReports() {
   if (!latestResult) return null;
   const partner = collectPartnerFooter();
-  if (!partner) return latestResult.reports;
   try {
     const res = await fetch("/api/reports/render", {
       method: "POST",
@@ -300,6 +523,7 @@ async function getFreshReports() {
         audit: latestResult.audit,
         fixes: latestResult.fixes,
         partner,
+        lang: currentLang,
       }),
     });
     if (res.ok) {
@@ -313,7 +537,6 @@ async function getFreshReports() {
 function openPrintableHtml(htmlContent) {
   const win = window.open("", "_blank");
   if (!win) {
-    // Fallback to file download if popup blocked
     downloadFile(htmlContent, "lokalcheck-report.html", "text/html;charset=utf-8");
     return;
   }
@@ -349,11 +572,11 @@ function startLeadDiscovery() {
   $("leadsResultsSection").classList.add("hidden");
   $("leadsProgressCard").classList.remove("hidden");
   $("leadsProgressFeed").innerHTML = "";
-  $("leadsStatusBadge").textContent = "Searching & Auditing...";
+  $("leadsStatusBadge").textContent = t("searching");
   $("leadsStatusBadge").className = "status-pill running";
   $("findLeadsBtn").disabled = true;
 
-  const params = new URLSearchParams({ location, branch, limit });
+  const params = new URLSearchParams({ location, branch, limit, lang: currentLang });
   const es = new EventSource(`/api/leads/stream?${params.toString()}`);
   activeLeadsES = es;
 
@@ -364,22 +587,25 @@ function startLeadDiscovery() {
 
   es.addEventListener("result", (ev) => {
     const data = JSON.parse(ev.data);
+    latestLeadsResponse = data;
     latestLeads = data.leads || [];
     es.close();
     activeLeadsES = null;
     $("findLeadsBtn").disabled = false;
-    $("leadsStatusBadge").textContent = `Found ${latestLeads.length} leads (${Math.round(data.durationMs / 1000)}s)`;
+    $("leadsStatusBadge").textContent = t("foundLeads")(latestLeads.length, Math.max(1, Math.round(data.durationMs / 1000)));
     $("leadsStatusBadge").className = "status-pill done";
-    appendStep($("leadsProgressFeed"), { status: "done", message: `Sorted ${latestLeads.length} local businesses — hottest prospects first.`, durationMs: data.durationMs });
+    appendStep($("leadsProgressFeed"), {
+      status: latestLeads.length ? "done" : "warn",
+      message: data.sourceNote,
+      durationMs: data.durationMs,
+    });
     renderLeads(data);
   });
 
   es.addEventListener("error", (ev) => {
-    let msg = "Lead discovery failed.";
+    let msg = currentLang === "de" ? "Kundensuche fehlgeschlagen." : "Lead discovery failed.";
     if (ev.data) {
-      try {
-        msg = JSON.parse(ev.data).error || msg;
-      } catch {}
+      try { msg = JSON.parse(ev.data).error || msg; } catch {}
     }
     es.close();
     activeLeadsES = null;
@@ -399,7 +625,12 @@ function leadScoreClass(score) {
 function renderLeads(data) {
   $("leadsResultsSection").classList.remove("hidden");
   $("leadsSourceNote").textContent = data.sourceNote;
-  $("leadsCountBadge").textContent = `Source: ${data.source} · ${data.leads.length} lead(s)`;
+  $("leadsCountBadge").textContent = `${t("sourceWord")}: ${data.source} · ${data.leads.length}`;
+
+  if (!data.leads.length) {
+    $("leadsGrid").innerHTML = `<div class="card"><p class="muted-note">${escapeHtml(data.sourceNote)}</p></div>`;
+    return;
+  }
 
   $("leadsGrid").innerHTML = data.leads
     .map((lead, idx) => {
@@ -415,26 +646,26 @@ function renderLeads(data) {
           </div>
 
           <div class="lead-details">
-            <div><strong>Address:</strong> ${escapeHtml(lead.address || "Not listed")}</div>
-            <div><strong>Phone:</strong> ${lead.phone ? `<a href="tel:${escapeHtml(telHref)}">${escapeHtml(lead.phone)}</a>` : "Not listed"}</div>
-            <div><strong>Website:</strong> ${lead.website ? `<a href="${escapeHtml(lead.website)}" target="_blank" rel="noopener">${escapeHtml(lead.website)}</a>` : "None"}</div>
+            <div><strong>${escapeHtml(t("addrLbl"))}:</strong> ${escapeHtml(lead.address || t("notListed"))}</div>
+            <div><strong>${escapeHtml(t("phoneLbl"))}:</strong> ${lead.phone ? `<a href="tel:${escapeHtml(telHref)}">${escapeHtml(lead.phone)}</a>` : escapeHtml(t("notListed"))}</div>
+            <div><strong>${escapeHtml(t("webLbl"))}:</strong> ${lead.website ? `<a href="${escapeHtml(lead.website)}" target="_blank" rel="noopener">${escapeHtml(lead.website)}</a>` : "—"}</div>
           </div>
 
           <div class="lead-issues">
-            <strong>Top Problems Found:</strong>
+            <strong>${escapeHtml(t("topProblems"))}</strong>
             <ul>
               ${lead.topIssues.length
                 ? lead.topIssues.map((i) => `<li>${escapeHtml(i.title)}</li>`).join("")
-                : "<li>No major issues found.</li>"}
+                : `<li>${escapeHtml(t("noIssues"))}</li>`}
             </ul>
           </div>
 
           <div class="lead-actions">
             <button type="button" class="btn-primary-sm" data-open-lead="${escapeHtml(lead.id)}" ${lead.fullAudit ? "" : "disabled"}>
-              Open Full Audit &amp; Reports
+              ${escapeHtml(t("openFullAudit"))}
             </button>
             <button type="button" class="btn-secondary" data-outreach-lead="${escapeHtml(lead.id)}">
-              Cold Email &amp; Call Script
+              ${escapeHtml(t("outreachBtn"))}
             </button>
           </div>
         </article>
@@ -445,7 +676,11 @@ function renderLeads(data) {
 
 function openOutreachModal(lead) {
   currentOutreachLead = lead;
-  $("outreachModalTitle").textContent = `Outreach Draft — ${lead.name} (${lead.overallScore}/100)`;
+  outreachLang = currentLang;
+  document.querySelectorAll("#outreachLangTabs .tab").forEach((tab) => {
+    tab.classList.toggle("active", tab.dataset.lang === outreachLang);
+  });
+  $("outreachModalTitle").textContent = `${lead.name} (${lead.overallScore}/100)`;
   renderOutreachContent();
   $("outreachModal").classList.remove("hidden");
 }
@@ -459,7 +694,7 @@ function renderOutreachContent() {
 }
 
 async function loadDebugLogs() {
-  $("debugLogsPre").textContent = "Loading...";
+  $("debugLogsPre").textContent = "...";
   try {
     const res = await fetch("/api/debug/logs");
     const data = await res.json();
@@ -478,11 +713,13 @@ async function loadDebugLogs() {
 async function copyText(text, btn) {
   await navigator.clipboard.writeText(text);
   const prev = btn.textContent;
-  btn.textContent = "Copied!";
+  btn.textContent = t("copied");
   setTimeout(() => { btn.textContent = prev; }, 1300);
 }
 
 // Event wiring
+$("langDeBtn").addEventListener("click", () => setLanguage("de"));
+$("langEnBtn").addEventListener("click", () => setLanguage("en"));
 $("modeAuditBtn").addEventListener("click", () => switchMode("audit"));
 $("modeLeadsBtn").addEventListener("click", () => switchMode("leads"));
 
@@ -508,7 +745,7 @@ $("patchTabs").addEventListener("click", (e) => {
   const btn = e.target.closest(".tab");
   if (!btn) return;
   activeTab = btn.dataset.tab;
-  document.querySelectorAll("#patchTabs .tab").forEach((t) => t.classList.toggle("active", t === btn));
+  document.querySelectorAll("#patchTabs .tab").forEach((tEl) => tEl.classList.toggle("active", tEl === btn));
   renderActivePatch();
 });
 
@@ -526,7 +763,7 @@ $("dlOwnerMdBtn").addEventListener("click", async () => {
   const r = await getFreshReports();
   if (!r || !latestResult) return;
   const host = new URL(latestResult.url).hostname.replace(/[^a-z0-9.-]/gi, "_");
-  downloadFile(r.ownerMarkdown, `lokalcheck-owner-report-${host}.md`, "text/markdown;charset=utf-8");
+  downloadFile(r.ownerMarkdown, `lokalcheck-inhaber-${host}.md`, "text/markdown;charset=utf-8");
 });
 
 $("openTechHtmlBtn").addEventListener("click", async () => {
@@ -538,7 +775,7 @@ $("dlTechMdBtn").addEventListener("click", async () => {
   const r = await getFreshReports();
   if (!r || !latestResult) return;
   const host = new URL(latestResult.url).hostname.replace(/[^a-z0-9.-]/gi, "_");
-  downloadFile(r.technicianMarkdown, `lokalcheck-technician-report-${host}.md`, "text/markdown;charset=utf-8");
+  downloadFile(r.technicianMarkdown, `lokalcheck-techniker-${host}.md`, "text/markdown;charset=utf-8");
 });
 
 $("leadsGrid").addEventListener("click", (e) => {
@@ -567,7 +804,7 @@ $("outreachLangTabs").addEventListener("click", (e) => {
   const btn = e.target.closest(".tab");
   if (!btn) return;
   outreachLang = btn.dataset.lang;
-  document.querySelectorAll("#outreachLangTabs .tab").forEach((t) => t.classList.toggle("active", t === btn));
+  document.querySelectorAll("#outreachLangTabs .tab").forEach((tEl) => tEl.classList.toggle("active", tEl === btn));
   renderOutreachContent();
 });
 

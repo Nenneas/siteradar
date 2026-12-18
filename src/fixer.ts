@@ -1,4 +1,4 @@
-import { AuditResult, CrawlResult, FixBundle, MapsListing } from "./types";
+import { AppLang, AuditResult, CrawlResult, FixBundle, MapsListing } from "./types";
 
 function escapeHtml(str: string): string {
   return str
@@ -235,7 +235,8 @@ ${"\x60\x60\x60"}
 export async function generateFixes(
   crawl: CrawlResult,
   maps: MapsListing,
-  audit: AuditResult
+  audit: AuditResult,
+  lang: AppLang = "de"
 ): Promise<FixBundle> {
   const headSeoSnippet = buildHeadSeoSnippet(crawl, maps, audit);
   const localBusinessJsonLd = buildLocalBusinessJsonLd(crawl, maps, audit);
@@ -254,11 +255,17 @@ export async function generateFixes(
   const criticalCount = audit.issues.filter((i) => i.severity === "critical").length;
   const highCount = audit.issues.filter((i) => i.severity === "high").length;
   const fallbackSummary =
-    `${crawl.rootUrl} scored ${audit.overallScore}/100 (Grade ${audit.grade}) across ${crawl.pages.length} crawled page(s). ` +
-    `Found ${criticalCount} critical and ${highCount} high-priority issues across DACH compliance, Google Maps consistency, Local SEO, and accessibility. ` +
-    (fallbackFixes[0]
-      ? `Top immediate win: ${fallbackFixes[0].title}.`
-      : "Core local SME fundamentals look solid.");
+    lang === "de"
+      ? `${crawl.rootUrl} erreicht ${audit.overallScore}/100 Punkte (Note ${audit.grade}) über ${crawl.pages.length} geprüfte Seite(n). ` +
+        `Es wurden ${criticalCount} kritische und ${highCount} wichtige Punkte bei Recht/Impressum, Google-Maps-Abgleich, lokaler Sichtbarkeit und Mobilfreundlichkeit gefunden. ` +
+        (audit.issues[0]
+          ? `Wichtigster Sofort-Hebel: ${audit.issues[0].ownerTitle}.`
+          : "Die wichtigsten Grundlagen für lokale Kunden sehen bereits sehr gut aus.")
+      : `${crawl.rootUrl} scored ${audit.overallScore}/100 (Grade ${audit.grade}) across ${crawl.pages.length} checked page(s). ` +
+        `Found ${criticalCount} critical and ${highCount} high-priority items across Legal & Trust, Google Maps Match, Google/AI visibility, and Mobile usability. ` +
+        (audit.issues[0]
+          ? `Top immediate win: ${audit.issues[0].ownerTitle}.`
+          : "Core local business website fundamentals look solid.");
 
   const apiKey = process.env.XAI_API_KEY?.trim();
   const model = process.env.GROK_MODEL?.trim() || "grok-3-mini";
@@ -294,7 +301,9 @@ export async function generateFixes(
             {
               role: "system",
               content:
-                "You are an expert DACH Local SME Web Consultant. Return strict JSON with keys: executiveSummary (string, 2-3 punchy sentences focusing on business & local-search impact) and prioritizedFixes (array of up to 5 objects: { rank, severity, title, businessImpact, action }). Keep every field crisp, concrete, and non-generic.",
+                lang === "de"
+                  ? "Du bist ein praxisnaher Website-Berater für lokale Betriebe in Österreich/DACH. Antworte in klarem, verständlichem Deutsch (ohne IT-Fachchinesisch) als striktes JSON mit den Schlüsseln: executiveSummary (2–3 knackige Sätze zum Kundennutzen) und prioritizedFixes (bis zu 5 Objekte: { rank, severity, title, businessImpact, action })."
+                  : "You are an expert DACH Local SME Web Consultant. Return strict JSON in plain business English with keys: executiveSummary (2-3 punchy sentences focusing on customer & local-search impact) and prioritizedFixes (up to 5 objects: { rank, severity, title, businessImpact, action }).",
             },
             {
               role: "user",

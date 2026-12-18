@@ -1,3 +1,5 @@
+export type AppLang = "de" | "en";
+
 export interface ManualMapsInput {
   name?: string;
   address?: string;
@@ -21,6 +23,7 @@ export interface AuditRequest {
   city?: string;
   manualMaps?: ManualMapsInput;
   partner?: PartnerFooter;
+  lang?: AppLang;
 }
 
 export type PageRole = "home" | "impressum" | "datenschutz" | "kontakt" | "about" | "other";
@@ -179,6 +182,7 @@ export interface AgentStepEvent {
 export interface FullAuditResponse {
   runId: string;
   auditedAt: string;
+  lang: AppLang;
   url: string;
   crawl: CrawlResult;
   maps: MapsListing;
@@ -198,10 +202,13 @@ export interface DemoPreset {
   demoMapsFallback?: ManualMapsInput;
 }
 
+export type LeadSource = "apify" | "olostep" | "openstreetmap" | "demo-pool" | "none";
+
 export interface LeadDiscoveryRequest {
   location: string;
   branch: string;
   limit?: number;
+  lang?: AppLang;
 }
 
 export interface OutreachScript {
@@ -219,7 +226,7 @@ export interface DiscoveredLead {
   website: string | null;
   rating: number | null;
   reviewCount: number | null;
-  discoverySource: "apify" | "olostep" | "demo-pool";
+  discoverySource: LeadSource;
   auditStatus: "audited" | "unreachable";
   auditError?: string;
   overallScore: number;
@@ -235,9 +242,10 @@ export interface DiscoveredLead {
 export interface LeadDiscoveryResponse {
   runId: string;
   discoveredAt: string;
+  lang: AppLang;
   location: string;
   branch: string;
-  source: "apify" | "olostep" | "demo-pool";
+  source: LeadSource;
   sourceNote: string;
   leads: DiscoveredLead[];
   durationMs: number;

@@ -1,4 +1,5 @@
 import {
+  AppLang,
   AuditIssue,
   AuditResult,
   CategoryScore,
@@ -123,7 +124,185 @@ function extractSiteNap(pages: CrawledPage[]): ExtractedNap {
   };
 }
 
-export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
+
+const DE_DISCLAIMER =
+  "Automatisierter Website- & DACH-Signalcheck — keine formale Rechtsberatung. Bitte Impressum (§ 5 ECG / § 25 MedienG / § 5 DDG) und Datenschutztexte im Zweifel juristisch prüfen lassen.";
+
+const DE_OWNER_MAP: Record<string, { title: string; explanation: string }> = {
+  "dach-impressum-unreachable": {
+    title: "Ihr Impressum-Link funktioniert nicht richtig",
+    explanation: "Auf der Startseite gibt es einen Impressum-Link, aber die Seite konnte nicht sauber geladen werden. In Österreich und Deutschland ist ein erreichbares Impressum Pflicht.",
+  },
+  "dach-no-impressum": {
+    title: "Kein Impressum auf der Website gefunden",
+    explanation: "Wir konnten kein Impressum finden. Jede geschäftliche Website in Österreich und Deutschland muss klar zeigen, wer hinter dem Betrieb steht.",
+  },
+  "dach-privacy-unreachable": {
+    title: "Ihre Datenschutz-Seite konnte nicht geladen werden",
+    explanation: "Ein Datenschutz-Link ist vorhanden, aber die Zielseite hat nicht reagiert. Laut DSGVO muss die Datenschutzerklärung jederzeit abrufbar sein.",
+  },
+  "dach-no-privacy": {
+    title: "Datenschutzerklärung (DSGVO) fehlt",
+    explanation: "Es wurde keine Datenschutz-Seite gefunden. Jede gewerbliche Website in der EU benötigt eine klar verlinkte Datenschutzerklärung.",
+  },
+  "dach-missing-address": {
+    title: "Ihre Straßenadresse ist auf der Website nicht klar sichtbar",
+    explanation: "Kunden und Google konnten keine eindeutige Adresse mit Postleitzahl auf Ihrer Website erkennen.",
+  },
+  "dach-missing-contact": {
+    title: "Telefonnummer oder E-Mail fehlt auf den Hauptseiten",
+    explanation: "Besucher finden auf Anhieb keine direkte Kontaktmöglichkeit (Telefon oder E-Mail) — das kostet Anfragen.",
+  },
+  "dach-missing-legal-ids": {
+    title: "Firmendaten (UID/ATU, Firmenbuch oder Inhaber) nicht gefunden",
+    explanation: "Im Impressum sollten Rechtsform, Inhaber/Medieninhaber und — falls vorhanden — UID-Nummer (ATU…) oder Firmenbuchnummer stehen.",
+  },
+  "dach-google-fonts": {
+    title: "Schriftarten werden direkt von Google geladen (Datenschutz-Risiko)",
+    explanation: "Ihre Website lädt Google Fonts extern. Das führt im DACH-Raum oft zu Datenschutz-Hinweisen — lokal gespeicherte Schriften lösen das Problem dauerhaft.",
+  },
+  "dach-third-party-trackers": {
+    title: "Externe Analyse- oder Werbe-Tracker erkannt",
+    explanation: "Auf der Website laufen Tracking-Skripte. Stellen Sie sicher, dass Ihr Cookie-Banner vorab um Zustimmung fragt.",
+  },
+  "maps-name-mismatch": {
+    title: "Firmenname weicht zwischen Google Maps und Website ab",
+    explanation: "Auf Google Maps steht ein anderer Name als auf Ihrer Website. Ein einheitlicher Name stärkt das Vertrauen bei Google.",
+  },
+  "maps-address-mismatch": {
+    title: "Adresse stimmt nicht mit Google Maps überein",
+    explanation: "Die Adresse auf Ihrer Website unterscheidet sich von Ihrem Google-Maps-Eintrag. Kunden könnten an die falsche Adresse fahren.",
+  },
+  "maps-address-missing-site": {
+    title: "Ihre Google-Maps-Adresse fehlt auf der Website",
+    explanation: "Auf Google Maps ist eine Adresse eingetragen, auf Ihrer Website wurde sie jedoch nicht gefunden.",
+  },
+  "maps-phone-mismatch": {
+    title: "Unterschiedliche Telefonnummern auf Google Maps und Website",
+    explanation: "Google Maps zeigt eine andere Telefonnummer als Ihre Website — potenzielle Kunden rufen eventuell eine alte Nummer an.",
+  },
+  "maps-phone-missing-site": {
+    title: "Ihre Telefonnummer fehlt auf der Website",
+    explanation: "Auf Google Maps steht Ihre Telefonnummer, aber auf der Website wurde sie nicht gefunden.",
+  },
+  "maps-hours-missing-site": {
+    title: "Öffnungszeiten fehlen auf Ihrer Website",
+    explanation: "Kunden sehen auf Ihrer Website nicht sofort, wann Sie geöffnet haben — obwohl Öffnungszeiten im Brancheneintrag stehen.",
+  },
+  "maps-website-mismatch": {
+    title: "Google Maps verlinkt auf eine andere Web-Adresse",
+    explanation: "Der Website-Button auf Google Maps führt zu einer anderen Domain als der geprüften Website.",
+  },
+  "seo-missing-title": {
+    title: "Ihre Website hat keinen Google-Seitentitel",
+    explanation: "Ohne klaren Titel weiß Google nicht, was Ihr Betrieb anbietet und in welchem Ort Sie tätig sind.",
+  },
+  "seo-title-length": {
+    title: "Google-Seitentitel ist zu kurz oder zu lang",
+    explanation: "Ein prägnanter Titel mit Hauptleistung und Ort/PLZ sorgt für deutlich mehr Klicks aus Ihrer Region.",
+  },
+  "seo-missing-meta-desc": {
+    title: "Kurze Beschreibung für Google-Suchergebnisse fehlt",
+    explanation: "Wenn Kunden Sie auf Google sehen, fehlt ein einladender 2-Zeiler, der erklärt, warum sie bei Ihnen klicken sollten.",
+  },
+  "seo-meta-desc-length": {
+    title: "Google-Beschreibungstext ist nicht optimal lang",
+    explanation: "Mit 110–155 Zeichen inkl. Ort und Leistung klicken spürbar mehr lokale Suchende auf Ihre Website.",
+  },
+  "seo-missing-h1": {
+    title: "Klare Hauptüberschrift auf der Startseite fehlt",
+    explanation: "Besucher und Google erkennen ohne Hauptüberschrift schlechter, was Ihr Betrieb genau anbietet.",
+  },
+  "seo-multiple-h1": {
+    title: "Mehrere Hauptüberschriften auf der Startseite",
+    explanation: "Eine einzige klare Hauptüberschrift macht Ihre Startseite für Kunden und Google viel übersichtlicher.",
+  },
+  "seo-missing-canonical": {
+    title: "Bevorzugte Web-Adresse für Google nicht hinterlegt",
+    explanation: "Ein kurzer Hinweis im Kopfbereich verhindert, dass Google doppelte Versionen Ihrer Seite (mit/ohne www) trennt.",
+  },
+  "seo-missing-localbusiness-jsonld": {
+    title: "Google- & KI-Visitenkarte fehlt (LocalBusiness-Daten)",
+    explanation: "Ihrer Website fehlt die strukturierte Visitenkarte, über die Google und KI-Assistenten (Grok, ChatGPT) Ihre Adresse, Telefonnummer und Öffnungszeiten auslesen.",
+  },
+  "seo-missing-tel-cta": {
+    title: "Handy-Besucher können Ihre Nummer nicht per Tippen anrufen",
+    explanation: "Über 65 % der lokalen Kunden suchen am Smartphone. Ohne klickbaren Anruf-Button springen viele ab, statt die Nummer abzutippen.",
+  },
+  "seo-missing-viewport": {
+    title: "Website ist nicht richtig für Smartphones eingerichtet",
+    explanation: "Auf Handys wird die Seite möglicherweise winzig oder abgeschnitten dargestellt — Besucher verlassen die Seite sofort.",
+  },
+  "seo-missing-og": {
+    title: "Keine schöne Vorschau beim Teilen auf WhatsApp & Social Media",
+    explanation: "Wenn Kunden Ihren Link per WhatsApp weiterleiten, fehlen Titel und Beschreibung für eine saubere Vorschaukarte.",
+  },
+  "a11y-missing-lang": {
+    title: "Website-Sprache ist im Code nicht festgelegt",
+    explanation: "Die Angabe der Sprache (z. B. de-AT) hilft Browsern, Vorleseprogrammen und Übersetzern.",
+  },
+  "a11y-missing-alt": {
+    title: "Vielen Website-Fotos fehlt eine kurze Bildbeschreibung",
+    explanation: "Bildbeschreibungen helfen sehbehinderten Besuchern und lassen Ihre Fotos in der lokalen Google-Bildersuche erscheinen.",
+  },
+  "a11y-unlabeled-inputs": {
+    title: "Kontaktformular-Felder sind nicht sauber beschriftet",
+    explanation: "Ohne saubere Beschriftung funktioniert das automatische Ausfüllen am Smartphone schlechter.",
+  },
+  "a11y-empty-links": {
+    title: "Leere oder tote Links/Buttons gefunden",
+    explanation: "Einige Links auf Ihrer Website führen ins Leere, was Besucher am Handy verwirrt.",
+  },
+  "perf-large-html": {
+    title: "Startseite ist recht groß und lädt am Handy langsamer",
+    explanation: "Langsame Seiten verlieren ungeduldige lokale Besucher, noch bevor Ihr Angebot sichtbar ist.",
+  },
+  "perf-render-blocking": {
+    title: "Skripte verzögern den Seitenaufbau",
+    explanation: "Eine kleine Anpassung durch Ihren Web-Betreuer lässt die Seite am Smartphone spürbar schneller erscheinen.",
+  },
+};
+
+function applyLanguage(result: AuditResult, lang: "de" | "en"): AuditResult {
+  if (lang !== "de") return result;
+
+  const catLabelsDe: Record<string, { label: string; summary: string }> = {
+    dach: {
+      label: "Recht & Vertrauen (Impressum & Datenschutz)",
+      summary: "Impressum, Datenschutzerklärung (DSGVO), Firmendaten und Datenschutz-Hygiene.",
+    },
+    maps: {
+      label: "Google Maps Abgleich",
+      summary: "Vergleich Ihrer Website-Daten mit dem Branchen- / Google-Maps-Eintrag.",
+    },
+    seo: {
+      label: "Google & KI-Sichtbarkeit",
+      summary: "Google-Titel, Beschreibung, KI-Visitenkarte, Handy-Anrufbutton und WhatsApp-Vorschau.",
+    },
+    a11y: {
+      label: "Mobil & Benutzerfreundlichkeit",
+      summary: "Bildbeschreibungen, Formulare, saubere Links und mobile Ladegeschwindigkeit.",
+    },
+  };
+
+  return {
+    ...result,
+    dachDisclaimer: DE_DISCLAIMER,
+    categories: result.categories.map((c) => ({
+      ...c,
+      label: catLabelsDe[c.key]?.label || c.label,
+      summary: catLabelsDe[c.key]?.summary || c.summary,
+    })),
+    issues: result.issues.map((iss) => {
+      const tr = DE_OWNER_MAP[iss.id];
+      return tr
+        ? { ...iss, ownerTitle: tr.title, ownerExplanation: tr.explanation }
+        : iss;
+    }),
+  };
+}
+
+export function runAudit(crawl: CrawlResult, maps: MapsListing, lang: AppLang = "de"): AuditResult {
   const pages = crawl.pages;
   const home = pages[0];
   const allText = pages.map((p) => p.fullText).join(" \n ");
@@ -810,7 +989,7 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
   const sevRank: Record<string, number> = { critical: 0, high: 1, medium: 2 };
   issues.sort((a, b) => sevRank[a.severity] - sevRank[b.severity]);
 
-  return {
+  const rawResult: AuditResult = {
     overallScore,
     grade: computeGrade(overallScore),
     categories,
@@ -819,4 +998,5 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing): AuditResult {
     dachDisclaimer: DACH_DISCLAIMER,
     extractedNap,
   };
+  return applyLanguage(rawResult, lang);
 }

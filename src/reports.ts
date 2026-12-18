@@ -1,4 +1,5 @@
 import {
+  AppLang,
   AuditResult,
   CrawlResult,
   DualReports,
@@ -101,18 +102,8 @@ function buildPrintStyles(): string {
       margin: 14px 0 20px;
       font-size: 0.95rem;
     }
-    .cat-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 12px;
-      margin: 14px 0;
-    }
-    .cat-card {
-      border: 1px solid #e2e8f0;
-      border-radius: 10px;
-      padding: 12px 14px;
-      background: #ffffff;
-    }
+    .cat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 14px 0; }
+    .cat-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; background: #ffffff; }
     .cat-head { display: flex; justify-content: space-between; font-weight: 700; font-size: 0.9rem; margin-bottom: 6px; }
     .bar { height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
     .bar-in { height: 100%; border-radius: 999px; }
@@ -187,29 +178,32 @@ function buildPrintStyles(): string {
   `;
 }
 
-function buildPartnerBlockHtml(partner?: PartnerFooter): string {
+function buildPartnerBlockHtml(partner: PartnerFooter | undefined, lang: AppLang): string {
   const hasPartner = Boolean(partner?.name?.trim() || partner?.email?.trim() || partner?.phone?.trim());
   if (!hasPartner) return "";
+  const heading = lang === "de" ? "Hilfe bei der Umsetzung gewünscht?" : "Need help fixing these items?";
+  const prep = lang === "de" ? "Erstellt von" : "Prepared by";
+  const phoneLabel = lang === "de" ? "Telefon" : "Phone";
   return `
     <div class="partner-footer">
-      <strong>Need help fixing these items?</strong><br />
-      ${partner?.name ? `Prepared by: <strong>${esc(partner.name)}</strong><br />` : ""}
-      ${partner?.email ? `Email: ${esc(partner.email)}` : ""}
+      <strong>${heading}</strong><br />
+      ${partner?.name ? `${prep}: <strong>${esc(partner.name)}</strong><br />` : ""}
+      ${partner?.email ? `E-Mail: ${esc(partner.email)}` : ""}
       ${partner?.email && partner?.phone ? " · " : ""}
-      ${partner?.phone ? `Phone: ${esc(partner.phone)}` : ""}
+      ${partner?.phone ? `${phoneLabel}: ${esc(partner.phone)}` : ""}
     </div>
   `;
 }
 
-function buildPartnerBlockMd(partner?: PartnerFooter): string {
+function buildPartnerBlockMd(partner: PartnerFooter | undefined, lang: AppLang): string {
   const hasPartner = Boolean(partner?.name?.trim() || partner?.email?.trim() || partner?.phone?.trim());
   if (!hasPartner) return "";
   const parts = [
-    partner?.name ? `**Prepared by:** ${partner.name}` : null,
-    partner?.email ? `**Email:** ${partner.email}` : null,
-    partner?.phone ? `**Phone:** ${partner.phone}` : null,
+    partner?.name ? `**${lang === "de" ? "Erstellt von" : "Prepared by"}:** ${partner.name}` : null,
+    partner?.email ? `**E-Mail:** ${partner.email}` : null,
+    partner?.phone ? `**${lang === "de" ? "Telefon" : "Phone"}:** ${partner.phone}` : null,
   ].filter(Boolean);
-  return `\n---\n### Contact / Partner\n${parts.join(" | ")}\n`;
+  return `\n---\n### ${lang === "de" ? "Kontakt / Partner" : "Contact / Partner"}\n${parts.join(" | ")}\n`;
 }
 
 export function buildDualReports(
@@ -217,10 +211,12 @@ export function buildDualReports(
   maps: MapsListing,
   audit: AuditResult,
   fixes: FixBundle,
-  partner?: PartnerFooter
+  partner?: PartnerFooter,
+  lang: AppLang = "de"
 ): DualReports {
+  const isDe = lang === "de";
   const businessTitle = maps.name || audit.extractedNap.name || crawl.rootUrl;
-  const dateStr = new Date().toLocaleDateString("de-AT", {
+  const dateStr = new Date().toLocaleDateString(isDe ? "de-AT" : "en-GB", {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -230,39 +226,95 @@ export function buildDualReports(
   const topCosting = audit.issues.slice(0, 6);
 
   // =========================================================================
-  // 1. OWNER REPORT (Plain-language, non-IT)
+  // 1. OWNER REPORT (Inhaber-Bericht)
   // =========================================================================
+  const t = isDe
+    ? {
+        ownerBar: "Inhaber-Bericht (leicht verständlich)",
+        printBtn: "Drucken / Als PDF speichern",
+        ownerTag: "LokalCheck · Website-Gesundheitsbericht für Inhaber",
+        checkedOn: "Geprüft am",
+        grade: "Note",
+        inPlain: "Kurz & verständlich:",
+        scoresHeading: "Ihre 4 Website-Bewertungen",
+        workingHeading: "Was bereits gut funktioniert",
+        costingHeading: "Was Sie aktuell Kunden kostet",
+        noCosting: "Keine großen Kunden-Blocker gefunden!",
+        matchHeading: "Unternehmensdaten-Abgleich (Google Maps vs. Website)",
+        colDetail: "Angabe",
+        colMaps: "Auf Google Maps",
+        colSite: "Auf Ihrer Website",
+        colStatus: "Status",
+        actionHeading: "Das sollten Sie zuerst umsetzen",
+        allGood: "Alles sieht sehr gut aus! Halten Sie Öffnungszeiten und Kontaktdaten aktuell.",
+        techBar: "Techniker-Bericht (Entwickler-Übergabe)",
+        techTag: "LokalCheck · Techniker- & Agentur-Bericht",
+        techSec1: "1. Geprüfte Seiten & HTTP-Daten",
+        techSec2: "2. Gewichtete Kategorie-Werte",
+        techSec3: "3. Google Maps vs. Website NAP-Abgleich",
+        techSec4: "4. Technische Befunde",
+        techSec5: "5. DACH Impressum- & Datenschutz-Checkliste",
+        techSec6: "6. Fertige Code-Bausteine zum Einfügen",
+      }
+    : {
+        ownerBar: "Business Owner Report (Non-IT Friendly)",
+        printBtn: "Print / Save as PDF",
+        ownerTag: "LokalCheck · Owner Website Health Report",
+        checkedOn: "Checked on",
+        grade: "Grade",
+        inPlain: "In plain words:",
+        scoresHeading: "Your 4 Website Health Scores",
+        workingHeading: "What's Working Well",
+        costingHeading: "What's Costing You Customers Right Now",
+        noCosting: "No major customer-blocking issues found!",
+        matchHeading: "Business Info Match (Google Maps vs. Your Website)",
+        colDetail: "Detail",
+        colMaps: "On Google Maps",
+        colSite: "On Your Website",
+        colStatus: "Status",
+        actionHeading: "Do This First — Prioritized Action List",
+        allGood: "Everything looks healthy! Keep your opening hours and contact details updated.",
+        techBar: "Technician / Developer Handoff Report",
+        techTag: "LokalCheck · Technician Handoff Report",
+        techSec1: "1. Crawled Pages & HTTP Telemetry",
+        techSec2: "2. Weighted Category Scores",
+        techSec3: "3. Google Maps vs. Website NAP Diff",
+        techSec4: "4. Technical Findings",
+        techSec5: "5. DACH Legal / Impressum Technical Checklist",
+        techSec6: "6. Copy-Ready Code Patches",
+      };
+
   const ownerHtml = `<!DOCTYPE html>
-<html lang="en">
+<html lang="${lang}">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LokalCheck Owner Report — ${esc(businessTitle)}</title>
+  <title>LokalCheck ${esc(t.ownerBar)} — ${esc(businessTitle)}</title>
   <style>${buildPrintStyles()}</style>
 </head>
 <body>
   <div class="print-bar">
-    <span style="font-size:0.86rem;color:#475569;"><strong>LokalCheck</strong> · Business Owner Report (Non-IT Friendly)</span>
-    <button class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+    <span style="font-size:0.86rem;color:#475569;"><strong>LokalCheck</strong> · ${esc(t.ownerBar)}</span>
+    <button class="print-btn" onclick="window.print()">${esc(t.printBtn)}</button>
   </div>
   <article class="sheet">
     <header class="header">
       <div>
-        <span class="brand-tag">LokalCheck · Owner Website Health Report</span>
+        <span class="brand-tag">${esc(t.ownerTag)}</span>
         <h1>${esc(businessTitle)}</h1>
-        <p class="meta">Website: ${esc(crawl.rootUrl)} · Checked on ${esc(dateStr)}</p>
+        <p class="meta">Website: ${esc(crawl.rootUrl)} · ${esc(t.checkedOn)} ${esc(dateStr)}</p>
       </div>
       <div class="score-box">
         <div class="score-big" style="color:${scoreColor(audit.overallScore)}">${audit.overallScore}/100</div>
-        <div class="score-sub">Grade ${esc(audit.grade)}</div>
+        <div class="score-sub">${esc(t.grade)} ${esc(audit.grade)}</div>
       </div>
     </header>
 
     <div class="summary-box">
-      <strong>In plain words:</strong> ${esc(fixes.executiveSummary)}
+      <strong>${esc(t.inPlain)}</strong> ${esc(fixes.executiveSummary)}
     </div>
 
-    <h2>Your 4 Website Health Scores</h2>
+    <h2>${esc(t.scoresHeading)}</h2>
     <div class="cat-grid">
       ${audit.categories
         .map(
@@ -281,23 +333,23 @@ export function buildDualReports(
 
     <div class="two-col">
       <div class="good-box">
-        <h3>What's Working Well</h3>
+        <h3>${esc(t.workingHeading)}</h3>
         <ul class="clean">
-          ${allPassed.length ? allPassed.map((p) => `<li>${esc(p)}</li>`).join("") : "<li>Website loaded successfully.</li>"}
+          ${allPassed.length ? allPassed.map((p) => `<li>${esc(p)}</li>`).join("") : `<li>Website online.</li>`}
         </ul>
       </div>
       <div class="bad-box">
-        <h3>What's Costing You Customers Right Now</h3>
+        <h3>${esc(t.costingHeading)}</h3>
         <ul class="clean">
-          ${topCosting.length ? topCosting.map((i) => `<li><strong>${esc(i.ownerTitle)}</strong></li>`).join("") : "<li>No major customer-blocking issues found!</li>"}
+          ${topCosting.length ? topCosting.map((i) => `<li><strong>${esc(i.ownerTitle)}</strong></li>`).join("") : `<li>${esc(t.noCosting)}</li>`}
         </ul>
       </div>
     </div>
 
-    <h2>Business Info Match (Google Maps vs. Your Website)</h2>
+    <h2>${esc(t.matchHeading)}</h2>
     <table>
       <thead>
-        <tr><th>Detail</th><th>On Google Maps</th><th>On Your Website</th><th>Status</th></tr>
+        <tr><th>${esc(t.colDetail)}</th><th>${esc(t.colMaps)}</th><th>${esc(t.colSite)}</th><th>${esc(t.colStatus)}</th></tr>
       </thead>
       <tbody>
         ${audit.napDiff
@@ -314,9 +366,9 @@ export function buildDualReports(
       </tbody>
     </table>
 
-    <h2>Do This First — Prioritized Action List</h2>
+    <h2>${esc(t.actionHeading)}</h2>
     ${audit.issues.length === 0
-      ? "<p>Everything looks healthy! Keep your opening hours and contact details updated.</p>"
+      ? `<p>${esc(t.allGood)}</p>`
       : audit.issues
           .map(
             (i, idx) => `
@@ -327,69 +379,69 @@ export function buildDualReports(
           )
           .join("")}
 
-    ${buildPartnerBlockHtml(partner)}
+    ${buildPartnerBlockHtml(partner, lang)}
     <p class="disclaimer">${esc(audit.dachDisclaimer)}</p>
   </article>
 </body>
 </html>`;
 
-  const ownerMarkdown = `# LokalCheck — Business Owner Website Health Report
+  const ownerMarkdown = `# LokalCheck — ${t.ownerBar}
 
-- **Business:** ${businessTitle}
+- **${isDe ? "Betrieb" : "Business"}:** ${businessTitle}
 - **Website:** ${crawl.rootUrl}
-- **Date:** ${dateStr}
-- **Overall Health Score:** **${audit.overallScore}/100 (Grade ${audit.grade})**
+- **${isDe ? "Datum" : "Date"}:** ${dateStr}
+- **${isDe ? "Gesamtbewertung" : "Overall Health Score"}:** **${audit.overallScore}/100 (${t.grade} ${audit.grade})**
 
-## Summary
+## ${isDe ? "Zusammenfassung" : "Summary"}
 ${fixes.executiveSummary}
 
-## Your 4 Scores
+## ${t.scoresHeading}
 ${audit.categories.map((c) => `- **${c.label}:** ${c.score}/100 — ${c.summary}`).join("\n")}
 
-## What's Working Well
-${allPassed.map((p) => `- ✓ ${p}`).join("\n") || "- Website is online."}
+## ${t.workingHeading}
+${allPassed.map((p) => `- ✓ ${p}`).join("\n") || "- Website online."}
 
-## What's Costing You Customers Right Now (Do This First)
-${audit.issues.map((i, idx) => `${idx + 1}. **[${i.severity.toUpperCase()}] ${i.ownerTitle}**\n   ${i.ownerExplanation}`).join("\n") || "- No urgent issues found."}
+## ${t.actionHeading}
+${audit.issues.map((i, idx) => `${idx + 1}. **[${i.severity.toUpperCase()}] ${i.ownerTitle}**\n   ${i.ownerExplanation}`).join("\n") || "- " + t.allGood}
 
-## Business Info Match (Google Maps vs. Website)
-| Detail | Google Maps | Website | Status |
+## ${t.matchHeading}
+| ${t.colDetail} | ${t.colMaps} | ${t.colSite} | ${t.colStatus} |
 |---|---|---|---|
 ${audit.napDiff.map((r) => `| ${r.field} | ${r.mapsValue || "—"} | ${r.websiteValue || "—"} | ${r.status.replace(/_/g, " ")} |`).join("\n")}
-${buildPartnerBlockMd(partner)}
+${buildPartnerBlockMd(partner, lang)}
 > ${audit.dachDisclaimer}
 `;
 
   // =========================================================================
-  // 2. TECHNICIAN REPORT (Web Developer / Agency Handoff)
+  // 2. TECHNICIAN REPORT (Techniker-Bericht)
   // =========================================================================
   const technicianHtml = `<!DOCTYPE html>
-<html lang="en">
+<html lang="${lang}">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LokalCheck Technician Report — ${esc(businessTitle)}</title>
+  <title>LokalCheck ${esc(t.techBar)} — ${esc(businessTitle)}</title>
   <style>${buildPrintStyles()}</style>
 </head>
 <body>
   <div class="print-bar">
-    <span style="font-size:0.86rem;color:#475569;"><strong>LokalCheck</strong> · Technician / Developer Handoff Report</span>
-    <button class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+    <span style="font-size:0.86rem;color:#475569;"><strong>LokalCheck</strong> · ${esc(t.techBar)}</span>
+    <button class="print-btn" onclick="window.print()">${esc(t.printBtn)}</button>
   </div>
   <article class="sheet">
     <header class="header">
       <div>
-        <span class="brand-tag">LokalCheck · Technician Handoff Report</span>
+        <span class="brand-tag">${esc(t.techTag)}</span>
         <h1>${esc(businessTitle)}</h1>
-        <p class="meta">Root URL: ${esc(crawl.rootUrl)} · Provider: ${esc(crawl.provider)} · Pages: ${crawl.pages.length} · ${esc(dateStr)}</p>
+        <p class="meta">URL: ${esc(crawl.rootUrl)} · Provider: ${esc(crawl.provider)} · Pages: ${crawl.pages.length} · ${esc(dateStr)}</p>
       </div>
       <div class="score-box">
         <div class="score-big" style="color:${scoreColor(audit.overallScore)}">${audit.overallScore}/100</div>
-        <div class="score-sub">Grade ${esc(audit.grade)}</div>
+        <div class="score-sub">${esc(t.grade)} ${esc(audit.grade)}</div>
       </div>
     </header>
 
-    <h2>1. Crawled Pages &amp; HTTP Telemetry</h2>
+    <h2>${esc(t.techSec1)}</h2>
     <table>
       <thead>
         <tr><th>Role</th><th>URL</th><th>Status</th><th>HTML Size</th><th>Fetch Time</th></tr>
@@ -410,7 +462,7 @@ ${buildPartnerBlockMd(partner)}
       </tbody>
     </table>
 
-    <h2>2. Weighted Category Scores</h2>
+    <h2>${esc(t.techSec2)}</h2>
     <table>
       <thead>
         <tr><th>Category</th><th>Weight</th><th>Score</th><th>Passed Signals</th></tr>
@@ -420,7 +472,7 @@ ${buildPartnerBlockMd(partner)}
           .map(
             (c) => `
           <tr>
-            <td><strong>${esc(c.technicalLabel)}</strong></td>
+            <td><strong>${esc(c.label)}</strong></td>
             <td>${c.weight}%</td>
             <td><strong style="color:${scoreColor(c.score)}">${c.score}/100</strong></td>
             <td>${esc(c.passedChecks.join("; ") || "—")}</td>
@@ -430,7 +482,7 @@ ${buildPartnerBlockMd(partner)}
       </tbody>
     </table>
 
-    <h2>3. Google Maps vs. Website NAP Diff</h2>
+    <h2>${esc(t.techSec3)}</h2>
     <p class="meta">Source: ${esc(maps.status)} (${esc(maps.provider)}) · Query: ${esc(maps.query)}</p>
     <table>
       <thead>
@@ -452,19 +504,19 @@ ${buildPartnerBlockMd(partner)}
       </tbody>
     </table>
 
-    <h2>4. Technical Findings (${audit.issues.length})</h2>
+    <h2>${esc(t.techSec4)} (${audit.issues.length})</h2>
     ${audit.issues
       .map(
         (i) => `
       <div class="issue-card ${esc(i.severity)}">
-        <div><span class="sev">${esc(i.severity)}</span><strong>[${esc(i.category.toUpperCase())}] ${esc(i.title)}</strong></div>
+        <div><span class="sev">${esc(i.severity)}</span><strong>[${esc(i.category.toUpperCase())}] ${esc(isDe ? i.ownerTitle : i.title)}</strong></div>
         <p style="margin:5px 0 2px;font-size:0.86rem;">${esc(i.explanation)}</p>
         <p style="margin:0;font-size:0.8rem;color:#475569;"><strong>Impact:</strong> ${esc(i.impact)}${i.evidence ? ` · <strong>Evidence:</strong> ${esc(i.evidence)}` : ""}</p>
       </div>`
       )
       .join("")}
 
-    <h2>5. DACH Legal / Impressum Technical Checklist</h2>
+    <h2>${esc(t.techSec5)}</h2>
     <table>
       <thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead>
       <tbody>
@@ -481,7 +533,7 @@ ${buildPartnerBlockMd(partner)}
       </tbody>
     </table>
 
-    <h2>6. Copy-Ready Code Patches</h2>
+    <h2>${esc(t.techSec6)}</h2>
     <h3>A. &lt;head&gt; Local SEO &amp; Open Graph</h3>
     <pre>${esc(fixes.headSeoSnippet)}</pre>
 
@@ -491,13 +543,13 @@ ${buildPartnerBlockMd(partner)}
     <h3>C. Mobile Click-to-Call (tel:) &amp; NAP HTML Block</h3>
     <pre>${esc(fixes.contactCtaHtml)}</pre>
 
-    ${buildPartnerBlockHtml(partner)}
+    ${buildPartnerBlockHtml(partner, lang)}
     <p class="disclaimer">${esc(audit.dachDisclaimer)}</p>
   </article>
 </body>
 </html>`;
 
-  const technicianMarkdown = fixes.markdownReport + buildPartnerBlockMd(partner);
+  const technicianMarkdown = fixes.markdownReport + buildPartnerBlockMd(partner, lang);
 
   return {
     ownerHtml,

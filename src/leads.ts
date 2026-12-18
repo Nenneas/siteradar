@@ -7,6 +7,8 @@ import {
   FullAuditResponse,
   LeadDiscoveryRequest,
   LeadDiscoveryResponse,
+  LeadIssueFilter,
+  LeadSearchPreferences,
   LeadSource,
   ManualMapsInput,
   OutreachScript,
@@ -182,9 +184,11 @@ async function discoverViaApify(
   location: string,
   branch: string,
   limit: number,
-  token: string
+  token: string,
+  customKeywords?: string,
+  radiusKm?: number
 ): Promise<RawLeadCandidate[]> {
-  const query = `${branch} ${location}`.trim();
+  const query = [branch, customKeywords?.trim(), location, radiusKm ? `${radiusKm}km` : ""].filter(Boolean).join(" ").trim();
   logger.info("leads", `[Tier 1] Querying Apify Google Maps for "${query}" (limit ${limit})`);
   try {
     const endpoint = `https://api.apify.com/v2/acts/compass~crawler-google-places/run-sync-get-dataset-items?token=${encodeURIComponent(token)}&timeout=30`;
@@ -240,9 +244,10 @@ async function discoverViaOlostep(
   location: string,
   branch: string,
   limit: number,
-  apiKey: string
+  apiKey: string,
+  customKeywords?: string
 ): Promise<RawLeadCandidate[]> {
-  const query = `${branch} ${location}`.trim();
+  const query = [branch, customKeywords?.trim(), location].filter(Boolean).join(" ").trim();
   const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
   logger.info("leads", `[Tier 2] Querying Olostep live discovery for "${query}"`);
   try {
@@ -337,7 +342,7 @@ async function geocodeLocation(location: string): Promise<{ lat: number; lon: nu
       const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=at,de,ch&q=${encodeURIComponent(q)}`;
       const res = await fetch(url, {
         headers: {
-          "User-Agent": "LokalCheck-Hackathon/1.0 (https://github.com/sme-audit-agent)",
+          "User-Agent": "SiteRadar-Hackathon/1.0 (https://github.com/sme-audit-agent)",
           Accept: "application/json",
         },
         signal: AbortSignal.timeout(8000),
@@ -412,7 +417,7 @@ async function queryOverpass(overpassQuery: string): Promise<OverpassElement[]> 
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
-          "User-Agent": "LokalCheck-Hackathon/1.0",
+          "User-Agent": "SiteRadar-Hackathon/1.0",
         },
         body: `data=${encodeURIComponent(overpassQuery)}`,
         signal: AbortSignal.timeout(12000),
@@ -449,19 +454,22 @@ async function discoverViaOpenStreetMap(
   branch: string,
   limit: number,
   onProgress?: (msg: string) => void,
-  lang: AppLang = "de"
+  lang: AppLang = "de",
+  radiusKm?: number,
+  customKeywords?: string
 ): Promise<{ candidates: RawLeadCandidate[]; geocodedLabel?: string }> {
-  logger.info("leads", `[Tier 3] OpenStreetMap discovery for "${branch}" near "${location}"`);
+  logger.info("leads", `[Tier 3] OpenStreetMap discovery for "${branch}" near "${location}" (radius=${radiusKm || 25}km)`);
   const geo = await geocodeLocation(location);
   if (!geo) {
     logger.warn("leads", `Could not geocode location "${location}" via Nominatim`);
     return { candidates: [] };
   }
 
-  const radii = [10000, 25000];
+  const targetMeters = Math.max(5000, Math.min(50000, (radiusKm || 25) * 1000));
+  const radii = targetMeters <= 10000 ? [targetMeters] : [Math.min(10000, targetMeters), targetMeters];
   const seenHosts = new Set<string>();
   const collected: (RawLeadCandidate & { matchScore: number })[] = [];
-  const branchTokens = branch
+  const branchTokens = `${branch} ${customKeywords || ""}`
     .toLowerCase()
     .split(/[^a-zäöüß0-9]+/)
     .filter((t) => t.length >= 3);
@@ -545,7 +553,7 @@ export function buildOutreachScripts(
     subject: `Kurzer Website-Check für ${businessName} (${score}/100) — 3 schnelle Verbesserungen`,
     email: `Guten Tag,
 
-ich habe mir heute kurz Ihre Website (${website || businessName}) angesehen und einen automatischen LokalCheck durchgeführt — aktueller Stand: ${score}/100 Punkte.
+ich habe mir heute kurz Ihre Website (${website || businessName}) angesehen und einen automatischen SiteRadar durchgeführt — aktueller Stand: ${score}/100 Punkte.
 
 Dabei sind mir ein paar Punkte aufgefallen, die aktuell lokale Kunden kosten oder leicht vermeidbar sind:
 ${bulletsDe}
@@ -553,14 +561,14 @@ ${bulletsDe}
 Ich habe Ihnen dazu bereits einen kurzen, leicht verständlichen 1-Seiten-Bericht (inkl. fertiger Lösungen für Ihren Web-Betreuer) vorbereitet. Soll ich ihn Ihnen unverbindlich zusenden?
 
 Beste Grüße`,
-    callScript: `"Grüß Gott! Ich rufe kurz wegen der Website von ${businessName} an. Ich habe heute einen kostenlosen LokalCheck gemacht — dabei ist mir aufgefallen: ${topIssues[0]?.title || "ein paar Punkte bei Google-Sichtbarkeit & mobiler Erreichbarkeit"}. Ich habe schon eine kurze Übersicht mit fertigen Lösungen vorbereitet. Darf ich Ihnen die einfach unverbindlich per E-Mail schicken?"`,
+    callScript: `"Grüß Gott! Ich rufe kurz wegen der Website von ${businessName} an. Ich habe heute einen kostenlosen SiteRadar gemacht — dabei ist mir aufgefallen: ${topIssues[0]?.title || "ein paar Punkte bei Google-Sichtbarkeit & mobiler Erreichbarkeit"}. Ich habe schon eine kurze Übersicht mit fertigen Lösungen vorbereitet. Darf ich Ihnen die einfach unverbindlich per E-Mail schicken?"`,
   };
 
   const en: OutreachScript = {
     subject: `Quick website health check for ${businessName} (${score}/100)`,
     email: `Hello ${businessName} team,
 
-I ran a quick LokalCheck audit on your website (${website || businessName}) today — it currently scores ${score}/100 for local Google visibility, Google Maps match, and DACH compliance.
+I ran a quick SiteRadar audit on your website (${website || businessName}) today — it currently scores ${score}/100 for local Google visibility, Google Maps match, and DACH compliance.
 
 Here are the top issues currently costing you local inquiries:
 ${bulletsEn}
@@ -591,6 +599,10 @@ export async function discoverAndAuditLeads(
   const location = req.location.trim() || "1020 Wien";
   const branch = req.branch.trim() || "Restaurants";
   const limit = Math.max(1, Math.min(6, Number(req.limit) || 5));
+  const prefs: LeadSearchPreferences = req.preferences || {};
+  const radiusKm = prefs.radiusKm ? Math.max(5, Math.min(50, Number(prefs.radiusKm))) : 25;
+  const customKeywords = prefs.customKeywords?.trim() || undefined;
+  logger.info("leads", `Discovery request: location="${location}", branch="${branch}", limit=${limit}, radius=${radiusKm}km, prefs=${JSON.stringify(prefs)}`);
 
   const apifyToken = process.env.APIFY_TOKEN?.trim();
   const olostepKey = process.env.OLOSTEP_API_KEY?.trim();
@@ -606,7 +618,7 @@ export async function discoverAndAuditLeads(
         ? `Suche auf Google Maps (Apify) nach "${branch}" in "${location}"...`
         : `Searching Google Maps (Apify) for "${branch}" in "${location}"...`
     );
-    candidates = await discoverViaApify(location, branch, limit, apifyToken);
+    candidates = await discoverViaApify(location, branch, limit, apifyToken, customKeywords, radiusKm);
     if (candidates.length > 0) {
       source = "apify";
       sourceNote =
@@ -623,7 +635,7 @@ export async function discoverAndAuditLeads(
         ? `Suche lokale Websites über Olostep für "${branch}" in "${location}"...`
         : `Searching local websites via Olostep for "${branch}" in "${location}"...`
     );
-    candidates = await discoverViaOlostep(location, branch, limit, olostepKey);
+    candidates = await discoverViaOlostep(location, branch, limit, olostepKey, customKeywords);
     if (candidates.length > 0) {
       source = "olostep";
       sourceNote =
@@ -635,7 +647,7 @@ export async function discoverAndAuditLeads(
 
   // Tier 3: Free Live OpenStreetMap (Nominatim + Overpass) — works for ANY town in DACH without API keys!
   if (candidates.length === 0) {
-    const osm = await discoverViaOpenStreetMap(location, branch, limit, onProgress, lang);
+    const osm = await discoverViaOpenStreetMap(location, branch, limit, onProgress, lang, radiusKm, customKeywords);
     if (osm.candidates.length > 0) {
       candidates = osm.candidates;
       source = "openstreetmap";
@@ -679,6 +691,9 @@ export async function discoverAndAuditLeads(
       source,
       sourceNote,
       leads: [],
+      allLeads: [],
+      totalAudited: 0,
+      appliedPreferences: prefs,
       durationMs,
     };
   }
@@ -777,8 +792,42 @@ export async function discoverAndAuditLeads(
 
   auditedLeads.sort((a, b) => a.overallScore - b.overallScore);
 
+  const matchesIssueFilter = (lead: DiscoveredLead, filter: LeadIssueFilter): boolean => {
+    const ids = (lead.fullAudit?.audit.issues || []).map((i) => i.id.toLowerCase());
+    if (filter === "impressum") return ids.some((id) => id.includes("impressum"));
+    if (filter === "privacy") return ids.some((id) => id.includes("privacy"));
+    if (filter === "tel") return ids.some((id) => id.includes("tel-cta"));
+    if (filter === "mobile") return ids.some((id) => id.includes("tel-cta") || id.includes("viewport") || id.includes("large-html"));
+    if (filter === "maps") return ids.some((id) => id.startsWith("maps-"));
+    return true;
+  };
+
+  const filteredLeads = auditedLeads.filter((lead) => {
+    if (typeof prefs.maxScore === "number" && prefs.maxScore < 100 && lead.overallScore > prefs.maxScore) {
+      return false;
+    }
+    if (typeof prefs.minRating === "number" && prefs.minRating > 0) {
+      if (lead.rating !== null && lead.rating < prefs.minRating) return false;
+      if (lead.rating === null && source === "apify") return false;
+    }
+    if (prefs.onlyWithPhone && !lead.phone) {
+      return false;
+    }
+    if (prefs.onlyWithWebsite !== false && !lead.website) {
+      return false;
+    }
+    if (Array.isArray(prefs.mustHaveIssues) && prefs.mustHaveIssues.length > 0) {
+      const hasAny = prefs.mustHaveIssues.some((f) => matchesIssueFilter(lead, f));
+      if (!hasAny) return false;
+    }
+    return true;
+  });
+
   const durationMs = Date.now() - start;
-  logger.info("leads", `Lead discovery complete: ${auditedLeads.length} leads via ${source} for "${location}" in ${durationMs} ms`);
+  logger.info(
+    "leads",
+    `Lead discovery complete: ${filteredLeads.length}/${auditedLeads.length} matched preferences via ${source} for "${location}" in ${durationMs} ms`
+  );
 
   return {
     runId,
@@ -788,7 +837,10 @@ export async function discoverAndAuditLeads(
     branch,
     source,
     sourceNote,
-    leads: auditedLeads,
+    leads: filteredLeads,
+    allLeads: auditedLeads,
+    totalAudited: auditedLeads.length,
+    appliedPreferences: prefs,
     durationMs,
   };
 }

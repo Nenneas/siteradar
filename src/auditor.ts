@@ -995,6 +995,7 @@ export function runAudit(crawl: CrawlResult, maps: MapsListing, lang: AppLang = 
     categories,
     issues,
     napDiff,
+    securityAdvisories: [],
     dachDisclaimer: DACH_DISCLAIMER,
     extractedNap,
   };

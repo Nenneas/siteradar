@@ -64,7 +64,7 @@ async function fetchViaApify(url: string, token: string): Promise<{ html: string
   }
 }
 
-async function fetchDirect(url: string): Promise<{ html: string; statusCode: number; finalUrl: string }> {
+async function fetchDirect(url: string): Promise<{ html: string; statusCode: number; finalUrl: string; headers: Record<string, string> }> {
   const res = await fetch(url, {
     headers: {
       "User-Agent": USER_AGENT,
@@ -75,13 +75,18 @@ async function fetchDirect(url: string): Promise<{ html: string; statusCode: num
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   const html = await res.text();
-  return { html, statusCode: res.status, finalUrl: res.url || url };
+  const headers: Record<string, string> = {};
+  for (const h of ["server", "x-powered-by", "x-generator"]) {
+    const v = res.headers.get(h);
+    if (v) headers[h] = v;
+  }
+  return { html, statusCode: res.status, finalUrl: res.url || url, headers };
 }
 
 async function fetchPageHtml(
   url: string,
   warnings: string[]
-): Promise<{ html: string; statusCode: number; finalUrl: string; provider: CrawlProvider; fetchTimeMs: number }> {
+): Promise<{ html: string; statusCode: number; finalUrl: string; provider: CrawlProvider; fetchTimeMs: number; headers?: Record<string, string> }> {
   const start = Date.now();
   const olostepKey = process.env.OLOSTEP_API_KEY?.trim();
   const apifyToken = process.env.APIFY_TOKEN?.trim();
@@ -126,7 +131,8 @@ function parseHtml(
   html: string,
   statusCode: number,
   provider: CrawlProvider,
-  fetchTimeMs: number
+  fetchTimeMs: number,
+  responseHeaders?: Record<string, string>
 ): CrawledPage {
   const $ = cheerio.load(html);
 
@@ -138,6 +144,12 @@ function parseHtml(
   const canonical = $('link[rel="canonical"]').attr("href")?.trim() || null;
   const viewport = $('meta[name="viewport"]').attr("content")?.trim() || null;
   const lang = $("html").attr("lang")?.trim() || null;
+  const generatorMeta = $('meta[name="generator"]').attr("content")?.trim() || null;
+  const assetUrls: string[] = [];
+  $("script[src], link[href]").each((_, el) => {
+    const v = $(el).attr("src") || $(el).attr("href");
+    if (v) assetUrls.push(v.trim());
+  });
 
   const h1s: string[] = [];
   const headings: { tag: string; text: string }[] = [];
@@ -311,6 +323,9 @@ function parseHtml(
     renderBlockingScripts,
     externalGoogleFonts,
     trackersFound,
+    responseHeaders: responseHeaders || {},
+    generatorMeta,
+    assetUrls: assetUrls.slice(0, 120),
     textSnippet,
     fullText: fullText.slice(0, 15000),
     links: links.slice(0, 120),
@@ -343,7 +358,8 @@ export async function crawlSite(
     homeRaw.html,
     homeRaw.statusCode,
     homeRaw.provider,
-    homeRaw.fetchTimeMs
+    homeRaw.fetchTimeMs,
+    homeRaw.headers
   );
 
   // Discover up to 4 priority subpages (Impressum, Datenschutz, Kontakt, About)
@@ -403,7 +419,7 @@ export async function crawlSite(
         if (res.statusCode >= 400) {
           return null;
         }
-        return parseHtml(res.finalUrl, item.role, res.html, res.statusCode, res.provider, res.fetchTimeMs);
+        return parseHtml(res.finalUrl, item.role, res.html, res.statusCode, res.provider, res.fetchTimeMs, res.headers);
       })
     );
 

@@ -232,7 +232,7 @@ export function buildDualReports(
     ? {
         ownerBar: "Inhaber-Bericht (leicht verständlich)",
         printBtn: "Drucken / Als PDF speichern",
-        ownerTag: "LokalCheck · Website-Gesundheitsbericht für Inhaber",
+        ownerTag: "SiteRadar · Website-Gesundheitsbericht für Inhaber",
         checkedOn: "Geprüft am",
         grade: "Note",
         inPlain: "Kurz & verständlich:",
@@ -248,7 +248,7 @@ export function buildDualReports(
         actionHeading: "Das sollten Sie zuerst umsetzen",
         allGood: "Alles sieht sehr gut aus! Halten Sie Öffnungszeiten und Kontaktdaten aktuell.",
         techBar: "Techniker-Bericht (Entwickler-Übergabe)",
-        techTag: "LokalCheck · Techniker- & Agentur-Bericht",
+        techTag: "SiteRadar · Techniker- & Agentur-Bericht",
         techSec1: "1. Geprüfte Seiten & HTTP-Daten",
         techSec2: "2. Gewichtete Kategorie-Werte",
         techSec3: "3. Google Maps vs. Website NAP-Abgleich",
@@ -259,7 +259,7 @@ export function buildDualReports(
     : {
         ownerBar: "Business Owner Report (Non-IT Friendly)",
         printBtn: "Print / Save as PDF",
-        ownerTag: "LokalCheck · Owner Website Health Report",
+        ownerTag: "SiteRadar · Owner Website Health Report",
         checkedOn: "Checked on",
         grade: "Grade",
         inPlain: "In plain words:",
@@ -275,7 +275,7 @@ export function buildDualReports(
         actionHeading: "Do This First — Prioritized Action List",
         allGood: "Everything looks healthy! Keep your opening hours and contact details updated.",
         techBar: "Technician / Developer Handoff Report",
-        techTag: "LokalCheck · Technician Handoff Report",
+        techTag: "SiteRadar · Technician Handoff Report",
         techSec1: "1. Crawled Pages & HTTP Telemetry",
         techSec2: "2. Weighted Category Scores",
         techSec3: "3. Google Maps vs. Website NAP Diff",
@@ -289,12 +289,12 @@ export function buildDualReports(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LokalCheck ${esc(t.ownerBar)} — ${esc(businessTitle)}</title>
+  <title>SiteRadar ${esc(t.ownerBar)} — ${esc(businessTitle)}</title>
   <style>${buildPrintStyles()}</style>
 </head>
 <body>
   <div class="print-bar">
-    <span style="font-size:0.86rem;color:#475569;"><strong>LokalCheck</strong> · ${esc(t.ownerBar)}</span>
+    <span style="font-size:0.86rem;color:#475569;"><strong>SiteRadar</strong> · ${esc(t.ownerBar)}</span>
     <button class="print-btn" onclick="window.print()">${esc(t.printBtn)}</button>
   </div>
   <article class="sheet">
@@ -366,6 +366,14 @@ export function buildDualReports(
       </tbody>
     </table>
 
+${audit.securityAdvisories.length ? `
+    <h2>${isDe ? "Sicherheits- &amp; Update-Hinweise (passiv geprüft)" : "Security &amp; Update Advisories (Passive Check)"}</h2>
+    ${audit.securityAdvisories.map((s) => `
+      <div class="issue-card ${esc(s.severity)}">
+        <div><span class="sev">${esc(s.severity)}</span><strong>${esc(s.component)} ${esc(s.version)}</strong></div>
+        <p style="margin:6px 0 0;font-size:0.88rem;color:#334155;">${esc(s.ownerSummary)} ${esc(s.recommendation)}</p>
+      </div>`).join("")}
+    ` : ""}
     <h2>${esc(t.actionHeading)}</h2>
     ${audit.issues.length === 0
       ? `<p>${esc(t.allGood)}</p>`
@@ -385,7 +393,7 @@ export function buildDualReports(
 </body>
 </html>`;
 
-  const ownerMarkdown = `# LokalCheck — ${t.ownerBar}
+  const ownerMarkdown = `# SiteRadar — ${t.ownerBar}
 
 - **${isDe ? "Betrieb" : "Business"}:** ${businessTitle}
 - **Website:** ${crawl.rootUrl}
@@ -404,7 +412,7 @@ ${allPassed.map((p) => `- ✓ ${p}`).join("\n") || "- Website online."}
 ## ${t.actionHeading}
 ${audit.issues.map((i, idx) => `${idx + 1}. **[${i.severity.toUpperCase()}] ${i.ownerTitle}**\n   ${i.ownerExplanation}`).join("\n") || "- " + t.allGood}
 
-## ${t.matchHeading}
+${audit.securityAdvisories.length ? `## ${isDe ? "Sicherheits- & Update-Hinweise" : "Security & Update Advisories"}\n${audit.securityAdvisories.map((s) => `- **[${s.severity.toUpperCase()}] ${s.component} ${s.version}:** ${s.ownerSummary} ${s.recommendation}`).join("\n")}\n\n` : ""}## ${t.matchHeading}
 | ${t.colDetail} | ${t.colMaps} | ${t.colSite} | ${t.colStatus} |
 |---|---|---|---|
 ${audit.napDiff.map((r) => `| ${r.field} | ${r.mapsValue || "—"} | ${r.websiteValue || "—"} | ${r.status.replace(/_/g, " ")} |`).join("\n")}
@@ -420,12 +428,12 @@ ${buildPartnerBlockMd(partner, lang)}
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LokalCheck ${esc(t.techBar)} — ${esc(businessTitle)}</title>
+  <title>SiteRadar ${esc(t.techBar)} — ${esc(businessTitle)}</title>
   <style>${buildPrintStyles()}</style>
 </head>
 <body>
   <div class="print-bar">
-    <span style="font-size:0.86rem;color:#475569;"><strong>LokalCheck</strong> · ${esc(t.techBar)}</span>
+    <span style="font-size:0.86rem;color:#475569;"><strong>SiteRadar</strong> · ${esc(t.techBar)}</span>
     <button class="print-btn" onclick="window.print()">${esc(t.printBtn)}</button>
   </div>
   <article class="sheet">
@@ -516,6 +524,22 @@ ${buildPartnerBlockMd(partner, lang)}
       )
       .join("")}
 
+${audit.securityAdvisories.length ? `
+    <h2>${isDe ? "4b. Passive Software- &amp; CVE-Hinweise (OSV.dev)" : "4b. Passive Software &amp; Known-CVE Advisories (OSV.dev)"}</h2>
+    <table>
+      <thead><tr><th>Component</th><th>Version</th><th>Severity</th><th>CVE / OSV IDs</th><th>Recommendation</th></tr></thead>
+      <tbody>
+        ${audit.securityAdvisories.map((s) => `
+          <tr>
+            <td><strong>${esc(s.component)}</strong></td>
+            <td>${esc(s.version)}</td>
+            <td>${esc(s.severity.toUpperCase())}</td>
+            <td>${s.cveIds.length ? esc(s.cveIds.join(", ")) : "EOL / Outdated"}${s.advisoryUrl ? ` (<a href="${esc(s.advisoryUrl)}">Advisory</a>)` : ""}</td>
+            <td>${esc(s.recommendation)}</td>
+          </tr>`).join("")}
+      </tbody>
+    </table>
+    ` : ""}
     <h2>${esc(t.techSec5)}</h2>
     <table>
       <thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead>

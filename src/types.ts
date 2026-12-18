@@ -59,6 +59,9 @@ export interface CrawledPage {
   renderBlockingScripts: number;
   externalGoogleFonts: boolean;
   trackersFound: string[];
+  responseHeaders?: Record<string, string>;
+  generatorMeta?: string | null;
+  assetUrls?: string[];
   textSnippet: string;
   fullText: string;
   links: { href: string; text: string }[];
@@ -132,12 +135,26 @@ export interface ExtractedNap {
   firmenbuch: string | null;
 }
 
+export interface SecurityAdvisory {
+  component: string;
+  version: string;
+  ecosystem: "npm" | "cms" | "runtime";
+  severity: "critical" | "high" | "medium" | "info";
+  cveIds: string[];
+  fixedVersion?: string;
+  advisoryUrl?: string;
+  ownerSummary: string;
+  techDetail: string;
+  recommendation: string;
+}
+
 export interface AuditResult {
   overallScore: number;
   grade: "A" | "B" | "C" | "D" | "F";
   categories: CategoryScore[];
   issues: AuditIssue[];
   napDiff: NapDiffRow[];
+  securityAdvisories: SecurityAdvisory[];
   dachDisclaimer: string;
   extractedNap: ExtractedNap;
 }
@@ -204,11 +221,25 @@ export interface DemoPreset {
 
 export type LeadSource = "apify" | "olostep" | "openstreetmap" | "demo-pool" | "none";
 
+export type LeadIssueFilter = "impressum" | "privacy" | "tel" | "mobile" | "maps";
+
+export interface LeadSearchPreferences {
+  radiusKm?: number;
+  maxScore?: number;
+  minRating?: number;
+  onlyWithPhone?: boolean;
+  onlyWithWebsite?: boolean;
+  mustHaveIssues?: LeadIssueFilter[];
+  customKeywords?: string;
+  presets?: string[];
+}
+
 export interface LeadDiscoveryRequest {
   location: string;
   branch: string;
   limit?: number;
   lang?: AppLang;
+  preferences?: LeadSearchPreferences;
 }
 
 export interface OutreachScript {
@@ -248,5 +279,8 @@ export interface LeadDiscoveryResponse {
   source: LeadSource;
   sourceNote: string;
   leads: DiscoveredLead[];
+  allLeads: DiscoveredLead[];
+  totalAudited: number;
+  appliedPreferences?: LeadSearchPreferences;
   durationMs: number;
 }

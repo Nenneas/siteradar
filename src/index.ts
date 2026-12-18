@@ -5,6 +5,7 @@ import express, { Request, Response } from "express";
 import { crawlSite } from "./crawler";
 import { lookupGoogleMaps } from "./googleMaps";
 import { runAudit } from "./auditor";
+import { runPassiveCveCheck } from "./cveCheck";
 import { generateFixes } from "./fixer";
 import { buildDualReports } from "./reports";
 import { discoverAndAuditLeads } from "./leads";
@@ -17,6 +18,7 @@ import {
   DemoPreset,
   FullAuditResponse,
   LeadDiscoveryRequest,
+  LeadSearchPreferences,
   ManualMapsInput,
   PartnerFooter,
 } from "./types";
@@ -107,7 +109,7 @@ async function executeAuditPipeline(
   const steps: AgentStepEvent[] = [];
   logger.info("audit", `Starting audit for ${reqBody.url} (lang=${lang}, business="${reqBody.businessName || ""}", city="${reqBody.city || ""}")`);
 
-  const trace = startTrace("lokalcheck-audit", {
+  const trace = startTrace("siteradar-audit", {
     url: reqBody.url,
     businessName: reqBody.businessName,
     city: reqBody.city,
@@ -195,6 +197,7 @@ async function executeAuditPipeline(
     isDe ? "Bewerte Recht & Vertrauen, Google Maps, Sichtbarkeit & Mobilfreundlichkeit..." : "Scoring Legal & Trust, Google Maps Match, Google/AI visibility, and Mobile usability..."
   );
   const audit = runAudit(crawl, maps, lang);
+  audit.securityAdvisories = await runPassiveCveCheck(crawl.pages[0], lang);
   const auditMs = Date.now() - auditT0;
   recordSpan(trace, "run-audit", auditStartIso, new Date().toISOString(), { pages: crawl.pages.length }, {
     overallScore: audit.overallScore,
@@ -233,7 +236,7 @@ async function executeAuditPipeline(
     fixMs
   );
 
-  pushStep("complete", "done", isDe ? "LokalCheck-Bericht fertig." : "LokalCheck report ready.");
+  pushStep("complete", "done", isDe ? "SiteRadar-Bericht fertig." : "SiteRadar report ready.");
   finishTrace(trace, {
     overallScore: audit.overallScore,
     grade: audit.grade,
@@ -258,7 +261,7 @@ async function executeAuditPipeline(
 app.get("/api/health", (_req: Request, res: Response) => {
   res.json({
     ok: true,
-    service: "lokalcheck",
+    service: "siteradar",
     providers: {
       grok: Boolean(process.env.XAI_API_KEY?.trim()),
       olostep: Boolean(process.env.OLOSTEP_API_KEY?.trim()),
@@ -274,9 +277,33 @@ app.get("/api/presets", (_req: Request, res: Response) => {
   res.json({ presets: DEMO_PRESETS });
 });
 
+function getActiveProviders() {
+  return {
+    grok: Boolean(process.env.XAI_API_KEY?.trim()),
+    olostep: Boolean(process.env.OLOSTEP_API_KEY?.trim()),
+    apify: Boolean(process.env.APIFY_TOKEN?.trim()),
+    openstreetmap: true,
+    langfuse: Boolean(process.env.LANGFUSE_PUBLIC_KEY?.trim() && process.env.LANGFUSE_SECRET_KEY?.trim()),
+  };
+}
+
 app.get("/api/debug/logs", (_req: Request, res: Response) => {
   const logs = logger.getRecent();
-  res.json({ count: logs.length, logs });
+  const lines = logs.map((l) => `[${l.timestamp}] [${l.level}] [${l.scope}] ${l.message}`);
+  res.json({
+    filePath: logger.getLogFilePath(),
+    count: logs.length,
+    lines,
+    logs,
+    providers: getActiveProviders(),
+  });
+});
+
+app.get("/api/debug/logs/download", (_req: Request, res: Response) => {
+  const content = logger.readLogFile() || logger.getRecent().map((l) => `[${l.timestamp}] [${l.level}] [${l.scope}] ${l.message}`).join("\n");
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  res.setHeader("Content-Disposition", 'attachment; filename="siteradar-debug.log"');
+  res.send(content + "\n");
 });
 
 app.post("/api/audit", async (req: Request, res: Response) => {
@@ -386,6 +413,14 @@ app.get("/api/leads/stream", async (req: Request, res: Response) => {
   const branch = String(req.query.branch || "").trim();
   const limit = Number(req.query.limit || 5);
   const lang = parseLang(req.query.lang);
+  let preferences: LeadSearchPreferences | undefined;
+  if (typeof req.query.preferences === "string" && req.query.preferences.trim()) {
+    try {
+      preferences = JSON.parse(req.query.preferences) as LeadSearchPreferences;
+    } catch {
+      // ignore invalid JSON
+    }
+  }
 
   if (!location || !branch) {
     res.status(400).json({ error: "Both location and branch query params are required" });
@@ -403,7 +438,7 @@ app.get("/api/leads/stream", async (req: Request, res: Response) => {
 
   try {
     const result = await discoverAndAuditLeads(
-      { location, branch, limit, lang },
+      { location, branch, limit, lang, preferences },
       (a) => executeAuditPipeline(a),
       (message) => {
         sendEvent("progress", { message, timestamp: new Date().toISOString() });
@@ -427,7 +462,7 @@ app.listen(PORT, () => {
     OpenStreetMap: "on",
     Langfuse: process.env.LANGFUSE_PUBLIC_KEY?.trim() && process.env.LANGFUSE_SECRET_KEY?.trim() ? "on" : "off",
   };
-  logger.info("server", `LokalCheck running at http://localhost:${PORT}`);
+  logger.info("server", `SiteRadar running at http://localhost:${PORT}`);
   logger.info(
     "server",
     `Providers: Grok=${p.Grok} | Olostep=${p.Olostep} | Apify=${p.Apify} | OpenStreetMap=${p.OpenStreetMap} | Langfuse=${p.Langfuse}`
